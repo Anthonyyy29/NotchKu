@@ -23,7 +23,10 @@ final class ClipboardManager: ObservableObject {
         static func == (a: Item, b: Item) -> Bool { a.id == b.id }
     }
 
-    static let maxItems = 10
+    /// Diatur dari Pengaturan (5–50). Kalau dikecilin, item paling lama langsung dibuang.
+    var maxItems = 10 {
+        didSet { trim() }
+    }
 
     @Published private(set) var items: [Item] = []
     @Published private(set) var justCopiedID: UUID?
@@ -79,7 +82,11 @@ final class ClipboardManager: ObservableObject {
 
     private func insert(_ item: Item) {
         items.insert(item, at: 0)
-        if items.count > Self.maxItems { items.removeLast(items.count - Self.maxItems) }
+        trim()
+    }
+
+    private func trim() {
+        if items.count > maxItems { items.removeLast(items.count - maxItems) }
     }
 
     private func addText(_ text: String) {
@@ -319,6 +326,7 @@ struct FileThumbnail: View {
 
 struct ClipboardView: View {
     @EnvironmentObject var clip: ClipboardManager
+    @EnvironmentObject var settings: AppSettings
 
     var body: some View {
         if clip.items.isEmpty {
@@ -329,7 +337,7 @@ struct ClipboardView: View {
                 Text("Copy sesuatu (⌘C), nanti muncul di sini")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.6))
-                Text("10 terakhir · cuma disimpen selama NotchKu jalan")
+                Text("\(settings.clipboardLimit) terakhir · cuma disimpen selama NotchKu jalan")
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.35))
             }

@@ -83,6 +83,10 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] on in self?.clipboard.enabled = on }
             .store(in: &cancellables)
 
+        settings.$clipboardLimit
+            .sink { [weak self] limit in self?.clipboard.maxItems = limit }
+            .store(in: &cancellables)
+
         Publishers.CombineLatest(settings.$screenshotToShelf, settings.$showShelf)
             .sink { [weak self] toShelf, shelfOn in self?.screenshots.setEnabled(toShelf && shelfOn) }
             .store(in: &cancellables)

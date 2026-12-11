@@ -59,6 +59,8 @@ final class AppSettings: ObservableObject {
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
     @Published var showClipboard: Bool { didSet { d.set(showClipboard, forKey: "showClipboard") } }
+    /// Jumlah maksimal riwayat clipboard (5–50)
+    @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
     @Published var screenshotToShelf: Bool { didSet { d.set(screenshotToShelf, forKey: "screenshotToShelf") } }
 
     // Live activity (waktu notch nutup)
@@ -89,6 +91,8 @@ final class AppSettings: ObservableObject {
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
         showClipboard = bool("showClipboard", true)
+        let savedLimit = UserDefaults.standard.object(forKey: "clipboardLimit") as? Int ?? 10
+        clipboardLimit = min(max(savedLimit, 5), 50)
         screenshotToShelf = bool("screenshotToShelf", true)
         musicActivity = bool("musicActivity", true)
         chargingActivity = bool("chargingActivity", true)
@@ -110,6 +114,7 @@ final class AppSettings: ObservableObject {
         showShelf = true
         showMirror = true
         showClipboard = true
+        clipboardLimit = 10
         screenshotToShelf = true
         musicActivity = true
         chargingActivity = true
@@ -179,7 +184,11 @@ struct SettingsView: View {
                 Toggle("File Shelf", isOn: $s.showShelf)
                 Toggle("Screenshot otomatis masuk Shelf", isOn: $s.screenshotToShelf)
                     .disabled(!s.showShelf)
-                Toggle("Riwayat Clipboard (10 terakhir)", isOn: $s.showClipboard)
+                Toggle("Riwayat Clipboard", isOn: $s.showClipboard)
+                Stepper(value: $s.clipboardLimit, in: 5...50, step: 5) {
+                    LabeledContent("Simpan maksimal", value: "\(s.clipboardLimit) item")
+                }
+                .disabled(!s.showClipboard)
                 Toggle("Mirror (kamera)", isOn: $s.showMirror)
             }
 

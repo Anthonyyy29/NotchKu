@@ -16,7 +16,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
 | 🪞 Mirror | Ngaca pakai kamera depan (kamera cuma nyala waktu tab Mirror kebuka) |
 | 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
-| 📋 Clipboard | Tab riwayat 10 teks/gambar terakhir yang di-copy, klik buat copy ulang |
+| 📋 Clipboard | Tab riwayat teks/gambar yang di-copy (jumlahnya diatur 5–50 di Pengaturan), klik buat copy ulang |
 | 📸 Screenshot → Shelf | Screenshot baru otomatis masuk Shelf + live activity sebentar |
 | 📡 AirDrop | Kirim file di Shelf via AirDrop (klik tombol / drop file ke tombol AirDrop) |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
@@ -214,7 +214,7 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   sampai akhir hari, tampil maks 2.
 - **Shelf:** simpan path file di UserDefaults key `shelfItems`. Drop pakai `.onDrop([.fileURL])`,
   drag keluar pakai `NSItemProvider(contentsOf:)`.
-- **Clipboard:** polling `NSPasteboard.changeCount` tiap 0,5 detik. Maks 10 item, cuma di memori
+- **Clipboard:** polling `NSPasteboard.changeCount` tiap 0,5 detik. Maks item diatur `clipboardLimit` (5–50, default 10), cuma di memori
   (nggak disimpen ke disk). Isi dari password manager (`org.nspasteboard.ConcealedType` dll.) & copy
   file di Finder dilewatin. Gambar disimpen sebagai data PNG/TIFF asli + thumbnail kecil (ImageIO).
 - **Screenshot → Shelf:** `NSMetadataQuery` dengan `kMDItemIsScreenCapture == 1` (Spotlight), cuma
