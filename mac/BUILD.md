@@ -1,0 +1,268 @@
+# NotchKu — Panduan Build & Catatan Pengembangan
+
+Dokumen ini buat nge-build ulang NotchKu kapan aja, plus catatan lengkap biar gampang
+lanjut ngembangin lagi (sendiri atau bareng AI) tanpa harus jelasin dari awal.
+
+---
+
+## 1. Ringkasan
+
+**NotchKu** = app "Dynamic Notch" buat MacBook (ala NotchNook / Boring Notch).
+Hover kursor ke notch → notch melebar jadi panel kecil.
+
+| Fitur | Keterangan |
+|---|---|
+| 🏠 Home | Now Playing (Spotify / Apple Music) + kontrol, jam, tanggal, acara kalender hari ini |
+| 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
+| 🪞 Mirror | Ngaca pakai kamera depan (kamera cuma nyala waktu tab Mirror kebuka) |
+| 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
+| 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
+| ⚙️ Pengaturan | Jendela settings (menu bar → Pengaturan… / ⌘, atau tombol ⚙️ di notch) |
+
+- Bahasa: **Swift 5.9 + SwiftUI + AppKit**, dibangun pakai **Swift Package Manager** (tanpa file .xcodeproj)
+- Target: **macOS 14 Sonoma ke atas**, Apple Silicon & Intel (universal)
+- App jalan sebagai *accessory* (nggak ada ikon di Dock, cuma ikon di menu bar)
+- Lokasi project: `~/projects/NotchKu`
+
+---
+
+## 2. Syarat
+
+- macOS 14+ 
+- Xcode **atau** Command Line Tools:
+  ```bash
+  xcode-select --install
+  ```
+- Cek Swift udah ada:
+  ```bash
+  swift --version
+  ```
+
+---
+
+## 3. Cara Build
+
+Semua lewat `build.sh` di root project:
+
+```bash
+cd ~/projects/NotchKu
+```
+
+| Perintah | Hasil |
+|---|---|
+| `./build.sh` | Build buat Mac ini, jalanin dari `build/NotchKu.app` |
+| `./build.sh --install` | Build buat Mac ini, copy ke `/Applications`, lalu jalanin |
+| `./build.sh --universal` | Build Apple Silicon + Intel → `build/NotchKu-universal.zip` |
+| `./build.sh --universal --install` | Universal + langsung install di Mac ini **(yang biasa dipakai)** |
+| `./build.sh --intel` | Khusus Intel → `build/NotchKu-intel.zip` |
+| `./build.sh --arm` | Khusus Apple Silicon |
+| `./build.sh --dmg` | **Installer DMG** Apple Silicon + Intel → `build/dmg/NotchKu-<versi>-AppleSilicon.dmg` & `…-Intel.dmg` |
+| `./build.sh --dmg --install` | DMG + install versi universal di Mac ini |
+
+Output build juga disimpen ke **`build.log`** (berguna buat dikasih ke AI kalau ada error).
+
+Kalau sukses, di akhir muncul:
+```
+→ Arsitektur: x86_64 arm64
+📦 Zip siap dibagiin: …/build/NotchKu-universal.zip
+✅ BUILD SUKSES — terinstall di /Applications/NotchKu.app
+```
+
+### Apa yang dilakuin build.sh
+1. `swift build -c release` (per arsitektur pakai `--triple <arch>-apple-macosx14.0` dan
+   `--scratch-path .build-<arch>` — **folder dipisah**, karena SwiftPM versi baru naruh hasil
+   semua arsitektur di folder yang sama, jadi bakal saling timpa)
+2. `lipo -create` buat gabungin jadi universal binary
+3. Rakit bundle `NotchKu.app` manual: `Contents/MacOS/NotchKu` + `Contents/Info.plist` (dari `Support/Info.plist`)
+4. `codesign --sign -` (ad-hoc, tanpa akun developer)
+5. Bikin zip pakai `ditto`, install ke /Applications kalau `--install`
+
+---
+
+## 4. Install di Mac Lain (termasuk Intel)
+
+**Cara paling gampang (buat orang awam): kasih file DMG.**
+
+1. `./build.sh --dmg` → hasilnya di `build/dmg/`:
+   - `NotchKu-1.0-AppleSilicon.dmg` → Mac M1/M2/M3/M4
+   - `NotchKu-1.0-Intel.dmg` → Mac Intel
+2. Kirim DMG yang sesuai (Google Drive / GitHub Releases / AirDrop)
+3. Orangnya buka DMG → seret NotchKu ke folder Applications
+4. Di dalam DMG ada **`Cara Install.txt`** (sumbernya `Support/Cara Install.txt`) — panduan
+   langkah demi langkah, termasuk cara lewatin blokir keamanan macOS
+
+Versi app diambil dari `CFBundleShortVersionString` di `Support/Info.plist` — naikin angkanya
+tiap rilis biar nama DMG-nya ikut berubah.
+
+**Blokir keamanan (karena belum ditandatanganin Apple Developer ID):**
+- macOS 15 Sequoia+: buka app → "Done" → System Settings → Privacy & Security → **Open Anyway**
+  (klik kanan → Open udah nggak mempan di Sequoia)
+- macOS 14 Sonoma: **klik kanan → Open**
+- Kalau muncul "is damaged":
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/NotchKu.app
+  ```
+- Solusi permanen: Apple Developer Program (USD 99/tahun) → tanda tangan Developer ID + notarisasi.
+
+Alternatif lain: zip dari `./build.sh --universal`, atau copy folder project lalu `./build.sh --install`.
+
+Alternatif: copy folder project ke Mac itu, terus `./build.sh --install` di sana.
+
+**Mac Intel nggak punya notch** → NotchKu muncul sebagai "pulau" hitam di tengah atas layar
+(tingginya = tinggi menu bar, lebar 190pt). Waktu idle pulaunya disembunyiin
+(bisa dimatiin di Pengaturan → Tampilan). Arahin kursor ke tengah atas layar buat buka.
+
+---
+
+## 5. Izin (Permissions) macOS
+
+Diminta otomatis waktu fitur pertama kali dipakai:
+
+| Izin | Kapan | Kalau ditolak |
+|---|---|---|
+| Kalender | Saat fitur Jam & Kalender nyala | System Settings → Privacy & Security → Calendars |
+| Kamera | Saat buka tab Mirror | System Settings → Privacy & Security → Camera |
+| Automation (Spotify / Music) | Saat ada lagu diputar | System Settings → Privacy & Security → Automation |
+
+> ⚠️ Karena tanda tangannya ad-hoc, **tiap build ulang** macOS bisa nanya izin lagi
+> (terutama kamera). Itu normal.
+
+Reset izin kalau kacau:
+```bash
+tccutil reset Camera com.zra.notchku
+tccutil reset Calendar com.zra.notchku
+tccutil reset AppleEvents com.zra.notchku
+```
+
+---
+
+## 6. Struktur Project
+
+```
+NotchKu/
+├── Package.swift              # SwiftPM, target executable "NotchKu", macOS 14
+├── build.sh                   # script build (lihat bagian 3)
+├── BUILD.md                   # dokumen ini
+├── README.md                  # ringkasan singkat
+├── Support/
+│   ├── Info.plist             # bundle id com.zra.notchku, LSUIElement, teks izin, versi
+│   └── Cara Install.txt       # panduan install buat orang awam (ikut masuk ke DMG)
+└── Sources/NotchKu/
+    ├── App.swift              # @main, AppDelegate, ikon & menu di menu bar
+    ├── NotchWindow.swift      # NotchPanel (NSPanel), NotchShape, NotchController (posisi + hover)
+    ├── NotchViewModel.swift   # state utama: buka/tutup, tab, activity, animasi bertahap
+    ├── Managers.swift         # NowPlaying, Battery, Calendar, Shelf, Camera
+    ├── Settings.swift         # AppSettings (UserDefaults) + jendela Pengaturan
+    └── Views.swift            # semua tampilan SwiftUI di dalam notch
+```
+
+---
+
+## 7. Cara Kerjanya (Arsitektur)
+
+### Window
+- `NotchPanel` = `NSPanel` borderless + `.nonactivatingPanel`, transparan, level
+  `mainMenu + 3` (di atas menu bar), muncul di semua Space & fullscreen.
+- Ukuran panel **tetap** (cukup buat ukuran notch paling besar + margin), ditaruh di tengah atas
+  layar. Bentuk notch digambar SwiftUI di dalamnya.
+- `FirstMouseHostingView` → tombol bisa langsung diklik walau app nggak aktif.
+- `sizingOptions = []` dan `safeAreaRegions = []` biar SwiftUI nggak ngubah ukuran window /
+  nggak kedorong ke bawah sama safe area notch.
+
+### Deteksi hover (`NotchController.tick`, 60×/detik)
+- Ambil `NSEvent.mouseLocation`, cek apakah di dalam kotak notch (ukuran tertutup atau terbuka).
+- Di luar kotak → `panel.ignoresMouseEvents = true` (klik tembus ke menu bar/app lain).
+- Di dalam kotak → `ignoresMouseEvents = false` + buka notch setelah jeda (`hoverDelay`).
+- Keluar kotak → tutup setelah `collapseDelay`, **kecuali** tombol mouse lagi ditekan
+  (biar drag file nggak kepotong).
+
+### Ukuran notch
+- Layar dengan notch: lebar = `screen.frame.width − auxiliaryTopLeftArea − auxiliaryTopRightArea`,
+  tinggi = `safeAreaInsets.top`.
+- Tanpa notch: 190 × tinggi menu bar.
+- Ukuran melebar dari Pengaturan: Kecil 560×180, Sedang 620×196, Besar 700×220.
+
+### Animasi buka/tutup (`NotchViewModel.setExpanded`)
+State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
+`contentMounted` (isi masih ada di view tree), `isCollapsing`.
+
+- **Buka:** `contentMounted = true` → bentuk melebar (`openSpring`, sedikit memantul) →
+  40 ms kemudian isi muncul (`contentIn`: dari blur 8 + scale 0.94 + opacity 0).
+- **Tutup:** isi fade/blur dulu (`contentOut` 0,14 s) → 50 ms kemudian bentuk mengecil
+  (`closeSpring`, tanpa pantulan) → 450 ms kemudian isi dicopot.
+- Kursor balik pas lagi nutup → dibatalin, buka lagi.
+- **Isi expanded ukurannya dikunci** di ukuran penuh lalu di-clip pakai `NotchShape`, jadi
+  layout nggak reflow tiap frame (ini kunci biar smooth).
+- Jangan pakai `.animation(_, value: isExpanded)` di root view — animasi buka/tutup cuma dari
+  `withAnimation` di view model (satu sumber).
+- Bayangan cuma nyala waktu `showContent`, hilangnya cepat (biar nggak ninggalin jejak), plus
+  `forceRedraw()` di panel ~0,45 s & ~0,85 s setelah nutup buat bersihin sisa piksel.
+
+### Fitur
+- **Now Playing:** AppleScript ke `com.spotify.client` / `com.apple.Music` tiap 1 detik di
+  background queue. Script cuma dijalanin kalau app-nya lagi running (biar nggak maksa buka app).
+  Spotify: durasi dalam ms, cover dari `artwork url`. Music: cover dari `raw data of artwork 1`.
+  Posisi lagu diinterpolasi antar polling. *(MediaRemote private framework sengaja nggak dipakai —
+  diblok sejak macOS 15.4.)*
+- **Battery:** IOKit `IOPSCopyPowerSourcesInfo` + `IOPSNotificationCreateRunLoopSource`.
+  Event colok charger → `flashCharging()`.
+- **Calendar:** EventKit `requestFullAccessToEvents` (macOS 14 API), acara dari sekarang
+  sampai akhir hari, tampil maks 2.
+- **Shelf:** simpan path file di UserDefaults key `shelfItems`. Drop pakai `.onDrop([.fileURL])`,
+  drag keluar pakai `NSItemProvider(contentsOf:)`.
+- **Mirror:** `AVCaptureSession` + `AVCaptureVideoPreviewLayer`, mirroring via
+  `connection.isVideoMirrored`. Start di `onAppear`, stop di `onDisappear`.
+
+### Pengaturan (`AppSettings`, semua di UserDefaults)
+`showNowPlaying`, `showCalendar`, `showShelf`, `showMirror`, `musicActivity`,
+`chargingActivity`, `notchSize`, `defaultTab`, `hoverDelay` (0,1), `collapseDelay` (0,3),
+`showShadow`, `showBatteryPercent`, `haptics`, `hideIdleIsland`, `musicSource`, `mirrorFlip`.
+Buka saat login pakai `SMAppService.mainApp`.
+
+---
+
+## 8. Troubleshooting
+
+| Masalah | Solusi |
+|---|---|
+| `swift: command not found` | `xcode-select --install` |
+| `lipo: same architectures` | Udah dibenerin (scratch path per arsitektur). Kalau muncul lagi: `rm -rf .build .build-arm64 .build-x86_64` lalu build ulang |
+| Build aneh / cache rusak | `rm -rf .build .build-arm64 .build-x86_64 build` |
+| App nggak muncul | Cek ikon NotchKu di menu bar; atau `pkill NotchKu && open /Applications/NotchKu.app` |
+| Musik nggak kebaca | Izinin Automation (bagian 5), pastiin Spotify/Music lagi jalan |
+| Kamera hitam | Izinin Kamera, tutup app lain yang lagi pakai kamera |
+| "App is damaged" di Mac lain | `xattr -dr com.apple.quarantine /Applications/NotchKu.app` |
+| Lihat log app | `log stream --predicate 'process == "NotchKu"'` |
+
+---
+
+## 9. Riwayat Perubahan
+
+1. **v1** — Notch window + hover, Home (musik + jam + kalender), Shelf, Mirror, animasi charging,
+   live activity musik, ikon menu bar.
+2. **Pengaturan** — jendela settings lengkap + tombol ⚙️ di notch.
+3. **Intel / Universal** — opsi `--universal` / `--intel`, mode "pulau" buat layar tanpa notch.
+4. **Fix bayangan** — bayangan nggak ninggalin jejak waktu nutup + paksa redraw.
+5. **Fix lipo** — scratch path terpisah per arsitektur.
+6. **Animasi bertahap** — isi ditutup dulu sebelum notch mengecil.
+7. **Polish animasi** — isi dikunci ukuran penuh (nggak reflow), blur+scale, spring beda buat
+   buka/tutup, satu sumber animasi, hover 60 Hz.
+8. **Installer DMG** — `./build.sh --dmg` bikin DMG Apple Silicon & Intel + `Cara Install.txt`.
+
+---
+
+## 10. Ide Lanjutan (belum dikerjain)
+
+- Indikator volume & brightness muncul di notch (ganti HUD bawaan macOS)
+- Notifikasi AirPods nyambung + baterai AirPods
+- Timer / stopwatch / Pomodoro di notch
+- Clipboard history
+- Cuaca
+- Gesture swipe di trackpad buat ganti tab
+- Pilih layar mana yang dipakai (kalau pakai monitor eksternal)
+- Tanda tangan + notarisasi pakai Apple Developer ID biar nggak perlu klik kanan → Open
+
+### Prompt buat lanjut bareng AI
+> Aku punya project Swift `~/projects/NotchKu` (app Dynamic Notch macOS). Baca `BUILD.md` dulu
+> buat konteks arsitekturnya. Aku mau nambahin: **[fitur]**. Build pakai `./build.sh --universal --install`,
+> log error ada di `build.log`.

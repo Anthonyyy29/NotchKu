@@ -1,0 +1,179 @@
+import SwiftUI
+import Combine
+
+@MainActor
+final class NotchViewModel: ObservableObject {
+    enum Tab: String, CaseIterable {
+        case home, shelf, mirror
+
+        var icon: String {
+            switch self {
+            case .home: return "house.fill"
+            case .shelf: return "tray.full.fill"
+            case .mirror: return "camera.fill"
+            }
+        }
+    }
+
+    enum Activity: Equatable {
+        case none, music, charging
+    }
+
+    @Published var isExpanded = false
+    @Published var tab: Tab = .home
+    @Published var isDropTargeted = false
+    @Published var notchSize = CGSize(width: 190, height: 32)
+    /// false di Mac Intel / layar eksternal (nggak ada notch fisik)
+    @Published var hasHardwareNotch = true
+    @Published private(set) var showCharging = false
+
+    /// Ukuran window panel (cukup buat ukuran notch paling besar)
+    static let maxExpandedSize = AppSettings.NotchSize.large.size
+
+    let settings: AppSettings
+    let nowPlaying: NowPlayingManager
+    let battery: BatteryManager
+    let calendar: CalendarManager
+    let shelf: ShelfStore
+    let camera: CameraManager
+
+    var openSettings: (() -> Void)?
+
+    private var cancellables = Set<AnyCancellable>()
+    private var chargingTask: Task<Void, Never>?
+
+    init(settings: AppSettings) {
+        self.settings = settings
+        nowPlaying = NowPlayingManager()
+        battery = BatteryManager()
+        calendar = CalendarManager()
+        shelf = ShelfStore()
+        camera = CameraManager()
+
+        nowPlaying.$isPlaying
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        settings.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        settings.$showNowPlaying
+            .sink { [weak self] on in self?.nowPlaying.setEnabled(on) }
+            .store(in: &cancellables)
+
+        settings.$musicSource
+            .sink { [weak self] src in self?.nowPlaying.preference = src }
+            .store(in: &cancellables)
+
+        settings.$showCalendar
+            .sink { [weak self] on in if on { self?.calendar.activate() } }
+            .store(in: &cancellables)
+
+        battery.onPlugChange = { [weak self] plugged in
+            guard let self, plugged, self.settings.chargingActivity else { return }
+            self.flashCharging()
+        }
+    }
+
+    var expandedSize: CGSize { settings.notchSize.size }
+
+    var visibleTabs: [Tab] {
+        var tabs: [Tab] = []
+        if settings.showNowPlaying || settings.showCalendar { tabs.append(.home) }
+        if settings.showShelf { tabs.append(.shelf) }
+        if settings.showMirror { tabs.append(.mirror) }
+        return tabs
+    }
+
+    /// Aktivitas kecil yang tampil waktu notch nutup (ala Dynamic Island)
+    var activity: Activity {
+        if showCharging && settings.chargingActivity { return .charging }
+        if settings.musicActivity && settings.showNowPlaying && nowPlaying.isPlaying { return .music }
+        return .none
+    }
+
+    /// Di layar tanpa notch, "pulau" hitam disembunyiin kalau lagi nggak ada aktivitas
+    var hideIdleIsland: Bool {
+        !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none
+    }
+
+    var closedBodySize: CGSize {
+        let extra: CGFloat = activity == .none ? 0 : 84
+        return CGSize(width: notchSize.width + extra, height: notchSize.height)
+    }
+
+    /// Isi notch (tab, musik, dll). Dipisah dari `isExpanded` biar animasinya bertahap:
+    /// buka  = notch melebar dulu → isi muncul
+    /// tutup = isi hilang dulu → notch mengecil
+    @Published private(set) var showContent = false
+    /// Isi tetap "terpasang" sampai animasi nutup beres, biar nggak hilang mendadak
+    @Published private(set) var contentMounted = false
+    private(set) var isCollapsing = false
+    private var phaseTask: Task<Void, Never>?
+
+    // Kurva animasi — buka sedikit memantul, nutup mulus tanpa pantulan
+    static let openSpring = Animation.spring(response: 0.4, dampingFraction: 0.76)
+    static let closeSpring = Animation.spring(response: 0.34, dampingFraction: 1.0)
+    static let contentIn = Animation.spring(response: 0.36, dampingFraction: 0.9)
+    static let contentOut = Animation.easeOut(duration: 0.14)
+
+    func setExpanded(_ value: Bool) {
+        if value {
+            if isExpanded && !isCollapsing { return }
+            phaseTask?.cancel()
+            isCollapsing = false
+
+            if !isExpanded {
+                if settings.defaultTab != .last, let t = Tab(rawValue: settings.defaultTab.rawValue) {
+                    tab = t
+                }
+                if !visibleTabs.contains(tab), let first = visibleTabs.first {
+                    tab = first
+                }
+                if settings.haptics {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                }
+                contentMounted = true
+                withAnimation(Self.openSpring) { isExpanded = true }
+            }
+
+            phaseTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                guard let self, !Task.isCancelled else { return }
+                withAnimation(Self.contentIn) { self.showContent = true }
+            }
+        } else {
+            guard isExpanded, !isCollapsing else { return }
+            isCollapsing = true
+            phaseTask?.cancel()
+
+            // 1) isi mulai fade + blur
+            withAnimation(Self.contentOut) { showContent = false }
+
+            phaseTask = Task { [weak self] in
+                // 2) notch mulai mengecil sedikit setelahnya (overlap, biar nyambung)
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                guard let self, !Task.isCancelled else { return }
+                self.isCollapsing = false
+                withAnimation(Self.closeSpring) { self.isExpanded = false }
+
+                // 3) setelah animasi beres, copot isinya
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                guard !Task.isCancelled, !self.isExpanded else { return }
+                self.contentMounted = false
+            }
+        }
+    }
+
+    func flashCharging() {
+        chargingTask?.cancel()
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { showCharging = true }
+        chargingTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.showCharging = false }
+        }
+    }
+}

@@ -1,0 +1,191 @@
+# NotchKu untuk Windows — Panduan Build & Catatan Pengembangan
+
+Versi Windows dari NotchKu (versi Mac ada di folder `../mac`).
+Dibikin pakai **Rust + Tauri 2** (logika di Rust, tampilan HTML/CSS/JS).
+
+---
+
+## 1. Ringkasan
+
+Windows nggak punya notch, jadi NotchKu tampil sebagai **"pulau" hitam di tengah atas layar**
+(ala Dynamic Island). Hover kursor ke situ → pulau melebar.
+
+| Fitur | Keterangan |
+|---|---|
+| 🏠 Home | Now Playing (Spotify, YouTube di browser, VLC, dll.) + kontrol, jam & tanggal |
+| 🗂️ Shelf | Drag file ke pulau buat disimpen sementara. Dobel-klik = buka, tombol folder = tampilkan di Explorer |
+| 🪞 Mirror | Ngaca pakai webcam |
+| 🔋 Charging | Colok charger → ⚡ + persen baterai ~3,5 detik |
+| 🎵 Live activity | Musik main → cover + equalizer di pulau waktu nutup |
+| ⚙️ Pengaturan | Klik kanan/kiri ikon NotchKu di system tray → Pengaturan…, atau tombol ⚙️ di pulau |
+
+Bedanya sama versi Mac:
+- **Kalender** belum ada (API kalender Windows terbatas) → diganti jam, tanggal, & sapaan
+- **Musik** malah lebih lengkap: kebaca dari aplikasi apa pun yang muncul di kontrol media Windows
+- **Drag file keluar** dari shelf belum bisa (baru buka & tampilkan di Explorer)
+
+Target: Windows 10 (1809+) / Windows 11, 64-bit.
+
+---
+
+## 2. Cara Build
+
+### A. Lewat GitHub Actions (nggak perlu PC Windows)
+Workflow-nya ada di root repo: `.github/workflows/build.yml` (nge-build Mac + Windows sekaligus).
+1. Push ke branch `main` → buka tab **Actions** → run **Build NotchKu** → download artifact **NotchKu-Windows**
+2. Atau push tag (mis. `git tag v1.0.1 && git push origin v1.0.1`) → installer otomatis muncul di halaman **Releases**
+3. Isinya: `NotchKu_<versi>_x64-setup.exe` (installer) dan `NotchKu_<versi>_x64_en-US.msi`
+
+### B. Langsung di PC Windows
+Sekali aja, install:
+1. **Rust** → https://rustup.rs (jalanin `rustup-init.exe`, pilih default).
+   Kalau diminta, ikutin juga install **Visual Studio C++ Build Tools** (centang "Desktop development with C++")
+2. **Node.js LTS** → https://nodejs.org (buat jalanin Tauri CLI lewat `npx`)
+3. WebView2 udah bawaan Windows 10/11
+
+Lalu di PowerShell, dari folder project:
+```powershell
+.\build.ps1          # build installer → src-tauri\target\release\bundle\
+.\build.ps1 -Dev     # mode development (langsung jalan, buat ngetes)
+```
+Kalau error "running scripts is disabled":
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+### C. Dari Mac (eksperimental)
+Bisa cross-compile pakai `cargo-xwin`, tapi buat Tauri statusnya masih eksperimental dan hasilnya
+tetep harus dites di Windows. Lebih aman pakai cara A.
+
+---
+
+## 3. Install (buat orang awam)
+
+1. Jalanin `NotchKu_…_x64-setup.exe`
+2. Kalau muncul **"Windows protected your PC"** (SmartScreen) → klik **More info** → **Run anyway**.
+   Ini muncul karena app belum ditandatanganin sertifikat code-signing (berbayar).
+3. Ikutin installer → NotchKu jalan, ikonnya muncul di system tray (pojok kanan bawah, mungkin di balik tanda `^`)
+4. Arahin kursor ke **tengah paling atas layar** → pulau kebuka
+
+Uninstall: Settings → Apps → NotchKu → Uninstall.
+
+---
+
+## 4. Struktur Project
+
+```
+windows/   (di repo NotchKu)
+├── build.ps1                             # script build di PC Windows
+├── BUILD.md                              # dokumen ini
+├── src/                                  # tampilan (tanpa bundler, langsung dipakai)
+│   ├── index.html   notch.css   notch.js         # pulau
+│   └── settings.html   settings.js               # jendela pengaturan
+└── src-tauri/
+    ├── Cargo.toml        # dependensi Rust
+    ├── tauri.conf.json   # config window, bundle installer (NSIS + MSI)
+    ├── capabilities/default.json   # izin API Tauri buat window "notch" & "settings"
+    ├── icons/            # ikon app (dibikin dari script Python, bisa diganti)
+    └── src/
+        ├── main.rs       # setup app, tray, command, event drag & drop
+        ├── hover.rs      # deteksi kursor 60x/detik, buka/tutup, klik tembus, posisi window
+        ├── media.rs      # Now Playing lewat Windows Media Session (GSMTC)
+        ├── battery.rs    # status baterai (GetSystemPowerStatus)
+        ├── shelf.rs      # daftar file shelf (disimpen di shelf.json)
+        └── settings.rs   # pengaturan (disimpen di settings.json)
+```
+
+Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json`).
+
+---
+
+## 5. Cara Kerjanya
+
+### Window
+- Satu window transparan 800×290 (CSS px), tanpa border, selalu di atas, nggak muncul di taskbar,
+  ditaruh di tengah atas monitor utama (dicek ulang tiap ±2 detik kalau resolusi berubah).
+- Pulau digambar pakai CSS di tengah window. Sisanya transparan.
+
+### Hover & klik tembus (`hover.rs`)
+- Tiap 16 ms: ambil posisi kursor (`app.cursor_position()`), cek apakah di dalam kotak pulau.
+- Di luar → `set_ignore_cursor_events(true)` (klik tembus ke aplikasi di belakang).
+- Di dalam → klik ditangkap + buka setelah `hoverDelay`.
+- Keluar → tutup setelah `collapseDelay`, kecuali tombol mouse lagi ditekan (biar drag file aman).
+- Pulau disembunyiin waktu idle → area hover cuma garis tipis 4 px di paling atas layar
+  (biar nggak ganggu title bar jendela yang di-maximize).
+- Rust ngirim event `notch-state` → frontend nambahin class `.expanded`.
+- Frontend ngirim ukuran pulau tertutup lewat `set_closed_size` (berubah waktu ada live activity).
+
+### Animasi (CSS, `notch.css`)
+- **Buka:** pulau melebar langsung (`--open-ease`, ada pantulan) → isi muncul 40–50 ms kemudian
+  dari blur 8px + scale 0.94.
+- **Tutup:** isi hilang cepat (0,14 s) → pulau mulai mengecil 50 ms kemudian (`--close-ease`).
+- Isi ukurannya **dikunci** (`--ew`/`--eh`) dan cuma di-clip sama pulau → nggak reflow.
+- Sudut atas (flare) & bawah pakai custom property `@property --f/--r` biar bisa dianimasiin.
+
+### Fitur
+- **Media:** `GlobalSystemMediaTransportControlsSessionManager` (crate `windows` 0.58), polling 1 detik
+  di thread sendiri (COM MTA). Cover dikirim sebagai data URL base64 cuma waktu lagu ganti.
+  Posisi lagu dikoreksi pakai `LastUpdatedTime`. Kontrol (`toggle`/`next`/`prev`) dikirim lewat channel.
+- **Baterai:** `GetSystemPowerStatus` tiap 1,5 detik. Colok charger → event `charging-flash`.
+- **Shelf:** event drag & drop Tauri (`DragDropEvent`). Buka file: `explorer <path>`.
+  Tampilkan: `explorer /select, <path>`.
+- **Mirror:** `getUserMedia` di WebView2, kamera dimatiin 300 ms setelah keluar tab/pulau nutup.
+- **Autostart:** plugin `tauri-plugin-autostart`.
+
+### Event & command (Rust ↔ JS)
+| Event (Rust → JS) | Isi |
+|---|---|
+| `notch-state` | `{ expanded }` |
+| `media` | `{ hasSession, title, artist, app, playing, position, duration, art }` |
+| `battery` | `{ hasBattery, percent, charging, plugged }` |
+| `charging-flash` | — |
+| `shelf` | daftar file |
+| `drop-hover` | `true/false` |
+| `settings` | objek pengaturan |
+
+Command (JS → Rust): `get_settings`, `save_settings`, `set_closed_size`, `open_settings`,
+`get_autostart`, `set_autostart`, `quit_app`, `media_control`, `get_battery`,
+`shelf_list`, `shelf_remove`, `shelf_clear`, `shelf_open`, `shelf_reveal`.
+
+---
+
+## 6. Ngecek Kode dari Linux/Mac (tanpa Windows)
+
+Kode khusus Windows bisa di-*compile-check* (bukan dijalanin) dari OS lain:
+```bash
+cd src-tauri
+rustup target add x86_64-pc-windows-msvc
+cargo check --target x86_64-pc-windows-msvc
+```
+
+---
+
+## 7. Troubleshooting
+
+| Masalah | Solusi |
+|---|---|
+| Pulau nggak keliatan | Normal kalau "Sembunyiin pulau waktu idle" nyala → arahin kursor ke tengah paling atas layar |
+| Musik nggak kebaca | Pastiin aplikasinya muncul di kontrol media Windows (tekan tombol volume, ada panel media) |
+| Kamera error | Settings Windows → Privacy & security → Camera → izinin desktop apps |
+| "Windows protected your PC" | More info → Run anyway |
+| Build gagal di GitHub | Buka log run di tab Actions, kasih ke AI bareng file yang error |
+
+---
+
+## 8. Riwayat
+
+1. **v1.0** — Pulau + hover + klik tembus, Home (media + jam), Shelf, Mirror, charging, live activity,
+   tray icon, jendela Pengaturan, autostart, installer NSIS + MSI, GitHub Actions.
+
+## 9. Ide Lanjutan
+
+- Drag file keluar dari shelf (crate `drag`)
+- Kalender dari Google Calendar / Outlook
+- Ikon file asli dari Windows (SHGetFileInfo) / thumbnail gambar
+- Indikator volume & brightness
+- Pilih monitor
+- Code signing biar nggak muncul SmartScreen
+
+### Prompt buat lanjut bareng AI
+> Aku punya project Tauri 2 + Rust `NotchKu-Windows` (Dynamic Island buat Windows). Baca `BUILD.md`
+> dulu buat konteksnya. Aku mau nambahin: **[fitur]**. Build lewat GitHub Actions / `.\build.ps1`.

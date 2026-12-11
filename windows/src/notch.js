@@ -1,0 +1,328 @@
+// NotchKu (Windows) — logika tampilan pulau
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const SIZES = { small: [560, 180], medium: [620, 196], large: [700, 220] };
+const ISLAND = { w: 200, h: 34 };   // ukuran pulau waktu nutup
+const ACTIVITY_EXTRA = 90;          // tambahan lebar waktu ada live activity
+
+const ICONS = {
+  home: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg>',
+  shelf: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 12h-4a3 3 0 0 1-6 0H5V5h14z"/></svg>',
+  mirror: '<svg class="ico" viewBox="0 0 24 24"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  pause: '<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>',
+  folder: '<svg class="ico" viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z"/></svg>',
+  close: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/></svg>',
+};
+
+const state = {
+  settings: null,
+  expanded: false,
+  tab: 'home',
+  media: { hasSession: false, playing: false, position: 0, duration: 0, title: '', artist: '' },
+  mediaAt: performance.now(),
+  battery: { hasBattery: false, percent: 100, charging: false, plugged: false },
+  chargingFlash: false,
+  shelf: [],
+  dropHover: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const notch = $('notch');
+let lastClosedKey = '';
+let chargingTimer = null;
+let cameraStream = null;
+let cameraStopTimer = null;
+
+// ---------- helper ----------
+
+function visibleTabs() {
+  const s = state.settings;
+  const tabs = [];
+  if (s.showMedia || s.showClock) tabs.push('home');
+  if (s.showShelf) tabs.push('shelf');
+  if (s.showMirror) tabs.push('mirror');
+  return tabs;
+}
+
+function activity() {
+  const s = state.settings;
+  if (state.chargingFlash && s.chargingActivity) return 'charging';
+  if (s.musicActivity && s.showMedia && state.media.playing) return 'music';
+  return 'none';
+}
+
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+function currentPosition() {
+  const m = state.media;
+  let p = m.position;
+  if (m.playing) p += (performance.now() - state.mediaAt) / 1000;
+  return m.duration > 0 ? Math.min(p, m.duration) : p;
+}
+
+// ---------- render ----------
+
+function render() {
+  const s = state.settings;
+  if (!s) return;
+
+  const [ew, eh] = SIZES[s.notchSize] || SIZES.medium;
+  const act = activity();
+  const closedW = ISLAND.w + (act === 'none' ? 0 : ACTIVITY_EXTRA);
+  const hidden = !state.expanded && act === 'none' && s.hideIdleIsland;
+
+  notch.style.setProperty('--ew', ew + 'px');
+  notch.style.setProperty('--eh', eh + 'px');
+  notch.style.setProperty('--w', (state.expanded ? ew : closedW) + 'px');
+  notch.style.setProperty('--h', (state.expanded ? eh : ISLAND.h) + 'px');
+  notch.classList.toggle('expanded', state.expanded);
+  notch.classList.toggle('hidden', hidden);
+  notch.classList.toggle('shadow', s.showShadow);
+  notch.dataset.activity = act;
+
+  // kasih tau Rust ukuran pulau (buat area hover)
+  const key = `${closedW}|${hidden}`;
+  if (key !== lastClosedKey) {
+    lastClosedKey = key;
+    invoke('set_closed_size', { width: closedW, height: ISLAND.h, hidden });
+  }
+
+  renderTabs();
+  renderBattery();
+  renderMedia();
+  renderHomeLayout();
+  updateCamera();
+}
+
+function renderTabs() {
+  const tabs = visibleTabs();
+  if (tabs.length && !tabs.includes(state.tab)) state.tab = tabs[0];
+  const page = tabs.length ? state.tab : 'empty';
+
+  const el = $('tabs');
+  const html = tabs.length > 1
+    ? tabs.map((t) => `<button class="tab ${t === state.tab ? 'active' : ''}" data-tab="${t}">${ICONS[t]}</button>`).join('')
+    : '';
+  if (el.innerHTML !== html) el.innerHTML = html;
+
+  document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.dataset.page === page));
+}
+
+function renderBattery() {
+  const b = state.battery;
+  const s = state.settings;
+  const show = b.hasBattery;
+  $('batIcon').style.display = show ? '' : 'none';
+  $('batPercent').style.display = show && s.showBatteryPercent ? '' : 'none';
+  $('batPercent').textContent = `${b.percent}%`;
+  $('actPercent').textContent = `${b.percent}%`;
+  $('batIcon').querySelector('.level').style.width = `${Math.max(6, b.percent)}%`;
+  $('batIcon').classList.toggle('charging', b.plugged);
+  $('batIcon').classList.toggle('low', !b.plugged && b.percent <= 20);
+}
+
+function renderMedia() {
+  const m = state.media;
+  $('mTitle').textContent = m.hasSession && m.title ? m.title : 'Lagi nggak ada musik';
+  $('mArtist').textContent = m.hasSession && m.artist ? m.artist : 'Putar sesuatu di Spotify / YouTube';
+  $('playIcon').innerHTML = m.playing ? ICONS.pause : ICONS.play;
+  $('controls').classList.toggle('disabled', !m.hasSession);
+  $('actEq').classList.toggle('playing', m.playing);
+  renderProgress();
+}
+
+function renderProgress() {
+  const m = state.media;
+  const pos = currentPosition();
+  $('mBar').style.width = m.duration > 0 ? `${(pos / m.duration) * 100}%` : '0%';
+  $('mPos').textContent = fmt(pos);
+  $('mLeft').textContent = '-' + fmt(Math.max(0, m.duration - pos));
+}
+
+function renderHomeLayout() {
+  const s = state.settings;
+  $('mediaCard').style.display = s.showMedia ? '' : 'none';
+  $('clockCard').style.display = s.showClock ? '' : 'none';
+  $('homeDivider').style.display = s.showMedia && s.showClock ? '' : 'none';
+  $('clockCard').classList.toggle('full', !s.showMedia);
+}
+
+function renderClock() {
+  const now = new Date();
+  $('cTime').textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  $('cDate').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+  const h = now.getHours();
+  $('cGreet').textContent = h < 11 ? 'Selamat pagi ☀️' : h < 15 ? 'Selamat siang 🌤️' : h < 18 ? 'Selamat sore 🌇' : 'Selamat malam 🌙';
+}
+
+function badgeClass(item) {
+  if (item.isDir) return 'dir';
+  const e = item.ext;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic'].includes(e)) return 'img';
+  if (['doc', 'docx', 'txt', 'md', 'rtf', 'odt', 'xls', 'xlsx', 'csv', 'ppt', 'pptx'].includes(e)) return 'doc';
+  if (e === 'pdf') return 'pdf';
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return 'zip';
+  if (['mp4', 'mov', 'mkv', 'avi', 'webm'].includes(e)) return 'vid';
+  if (['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac'].includes(e)) return 'aud';
+  return '';
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderShelf() {
+  const shelf = $('shelf');
+  shelf.classList.toggle('empty', state.shelf.length === 0);
+  shelf.classList.toggle('drop', state.dropHover);
+  $('shelfItems').innerHTML = state.shelf.map((it, i) => `
+    <div class="item" data-i="${i}" title="${escapeHtml(it.path)}">
+      <div class="badge ${badgeClass(it)}">${it.isDir ? 'folder' : escapeHtml((it.ext || 'file').slice(0, 4))}</div>
+      <div class="name">${escapeHtml(it.name)}</div>
+      <div class="acts">
+        <button data-a="reveal" title="Tampilkan di Explorer">${ICONS.folder}</button>
+        <button data-a="remove" title="Hapus dari shelf">${ICONS.close}</button>
+      </div>
+    </div>`).join('');
+}
+
+// ---------- kamera (mirror) ----------
+
+async function updateCamera() {
+  const s = state.settings;
+  const want = state.expanded && s.showMirror && state.tab === 'mirror';
+  $('video').classList.toggle('flip', s.mirrorFlip);
+
+  if (want) {
+    clearTimeout(cameraStopTimer);
+    if (cameraStream) return;
+    $('mirrorMsg').textContent = 'Nyalain kamera…';
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      // kalau udah ditutup duluan sebelum kamera siap
+      if (!(state.expanded && state.tab === 'mirror')) { stopCamera(); return; }
+      $('video').srcObject = cameraStream;
+      $('mirrorMsg').textContent = '';
+    } catch (e) {
+      cameraStream = null;
+      $('mirrorMsg').textContent = 'Kamera nggak bisa dibuka. Cek izin kamera di Settings Windows → Privacy → Camera.';
+    }
+  } else if (cameraStream) {
+    clearTimeout(cameraStopTimer);
+    cameraStopTimer = setTimeout(stopCamera, 300);
+  }
+}
+
+function stopCamera() {
+  if (cameraStream) cameraStream.getTracks().forEach((t) => t.stop());
+  cameraStream = null;
+  $('video').srcObject = null;
+}
+
+// ---------- event dari Rust ----------
+
+function chooseTabOnOpen() {
+  const s = state.settings;
+  if (s.defaultTab && s.defaultTab !== 'last') state.tab = s.defaultTab;
+}
+
+listen('notch-state', (e) => {
+  const ex = !!e.payload.expanded;
+  if (ex && !state.expanded && !state.dropHover) chooseTabOnOpen();
+  state.expanded = ex;
+  render();
+});
+
+listen('settings', (e) => { state.settings = e.payload; render(); });
+
+listen('media', (e) => {
+  const m = e.payload;
+  if (m.art !== null && m.art !== undefined) {
+    $('art').src = m.art;
+    $('actArt').src = m.art;
+  }
+  if (!m.hasSession) { $('art').removeAttribute('src'); $('actArt').removeAttribute('src'); }
+  const wasPlaying = state.media.playing;
+  state.media = m;
+  state.mediaAt = performance.now();
+  if (wasPlaying !== m.playing) render(); else renderMedia();
+});
+
+listen('battery', (e) => { state.battery = e.payload; render(); });
+
+listen('charging-flash', () => {
+  state.chargingFlash = true;
+  render();
+  clearTimeout(chargingTimer);
+  chargingTimer = setTimeout(() => { state.chargingFlash = false; render(); }, 3500);
+});
+
+listen('shelf', (e) => { state.shelf = e.payload; state.tab = 'shelf'; renderShelf(); render(); });
+
+listen('drop-hover', (e) => {
+  state.dropHover = !!e.payload;
+  if (state.dropHover) state.tab = 'shelf';
+  renderShelf();
+  render();
+});
+
+// ---------- klik ----------
+
+document.addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (tab) { state.tab = tab.dataset.tab; render(); return; }
+
+  const ctl = e.target.closest('[data-act]');
+  if (ctl) {
+    if (ctl.dataset.act === 'toggle') {
+      // update langsung biar kerasa responsif
+      state.media.position = currentPosition();
+      state.mediaAt = performance.now();
+      state.media.playing = !state.media.playing;
+      render();
+    }
+    invoke('media_control', { action: ctl.dataset.act });
+    return;
+  }
+
+  const act = e.target.closest('.item [data-a]');
+  if (act) {
+    const it = state.shelf[+act.closest('.item').dataset.i];
+    if (act.dataset.a === 'reveal') invoke('shelf_reveal', { path: it.path });
+    if (act.dataset.a === 'remove') invoke('shelf_remove', { path: it.path });
+    return;
+  }
+
+  if (e.target.closest('#gear') || e.target.closest('#emptySettings')) invoke('open_settings');
+  if (e.target.closest('#shelfClear')) invoke('shelf_clear');
+});
+
+document.addEventListener('dblclick', (e) => {
+  const item = e.target.closest('.item');
+  if (item && !e.target.closest('.acts')) invoke('shelf_open', { path: state.shelf[+item.dataset.i].path });
+});
+
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- mulai ----------
+
+(async function init() {
+  const [settings, shelf, battery] = await Promise.all([
+    invoke('get_settings'),
+    invoke('shelf_list'),
+    invoke('get_battery'),
+  ]);
+  state.settings = settings;
+  state.shelf = shelf;
+  state.battery = battery;
+  renderShelf();
+  renderClock();
+  render();
+  setInterval(renderClock, 1000);
+  setInterval(() => { if (state.expanded && state.media.playing) renderProgress(); }, 250);
+})();

@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+mac/.build/
+mac/.build-*/
+mac/build/
+mac/build.log
+mac/.swiftpm/
+
+# Windows / Tauri
+windows/src-tauri/target/
+windows/src-tauri/gen/
+windows/build.log
+node_modules/

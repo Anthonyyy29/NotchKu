@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NotchKu</title>
+  <link rel="stylesheet" href="notch.css" />
+</head>
+<body>
+  <div id="stage">
+    <div id="notch" class="notch hidden" data-activity="none">
+      <div class="clip">
+
+        <!-- Live activity waktu pulau nutup -->
+        <div class="activity act-music">
+          <div class="art small"><svg class="ico note" viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg><img id="actArt" alt="" /></div>
+          <div class="eq" id="actEq"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="activity act-charging">
+          <svg class="ico bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          <span id="actPercent">100%</span>
+        </div>
+
+        <!-- Isi waktu pulau melebar (ukurannya tetap, cuma "dibuka" sama pulau) -->
+        <div class="content">
+          <div class="topbar">
+            <div class="tabs" id="tabs"></div>
+            <div class="topright">
+              <span id="batPercent" class="bat-percent">100%</span>
+              <div id="batIcon" class="battery"><div class="level"></div><svg class="ico charge" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+              <button id="gear" class="round" title="Pengaturan">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.4-2.7a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="pages">
+            <!-- HOME -->
+            <section class="page" data-page="home">
+              <div class="media" id="mediaCard">
+                <div class="art big"><svg class="ico note" viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg><img id="art" alt="" /></div>
+                <div class="media-info">
+                  <div class="title" id="mTitle">Lagi nggak ada musik</div>
+                  <div class="artist" id="mArtist">Putar sesuatu di Spotify / YouTube</div>
+                  <div class="progress"><div class="bar"><div id="mBar"></div></div>
+                    <div class="times"><span id="mPos">0:00</span><span id="mLeft">-0:00</span></div>
+                  </div>
+                  <div class="controls" id="controls">
+                    <button class="round" data-act="prev"><svg class="ico" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+                    <button class="round big" data-act="toggle"><svg class="ico" id="playIcon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+                    <button class="round" data-act="next"><svg class="ico" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+                  </div>
+                </div>
+              </div>
+              <div class="divider" id="homeDivider"></div>
+              <div class="clock" id="clockCard">
+                <div class="time" id="cTime">00.00</div>
+                <div class="date" id="cDate">-</div>
+                <div class="greet" id="cGreet"></div>
+              </div>
+            </section>
+
+            <!-- SHELF -->
+            <section class="page" data-page="shelf">
+              <div class="shelf" id="shelf">
+                <div class="shelf-empty" id="shelfEmpty">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M19 13v6H5v-6H3v8h18v-8zM11 3v9.2L8.4 9.6 7 11l5 5 5-5-1.4-1.4-2.6 2.6V3z"/></svg>
+                  <span>Drag file ke sini buat disimpen sementara</span>
+                </div>
+                <div class="shelf-items" id="shelfItems"></div>
+                <button class="round" id="shelfClear" title="Kosongin shelf">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></svg>
+                </button>
+              </div>
+            </section>
+
+            <!-- MIRROR -->
+            <section class="page" data-page="mirror">
+              <div class="mirror">
+                <video id="video" autoplay playsinline muted></video>
+                <div class="mirror-msg" id="mirrorMsg">Nyalain kamera…</div>
+              </div>
+            </section>
+
+            <section class="page" data-page="empty">
+              <div class="empty-all">
+                <b>Semua fitur lagi dimatiin</b>
+                <button class="link" id="emptySettings">Buka Pengaturan</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="notch.js"></script>
+</body>
+</html>

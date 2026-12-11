@@ -1,0 +1,62 @@
+==============================
+  CARA INSTALL NOTCHKU
+==============================
+
+Syarat: macOS 14 Sonoma atau lebih baru.
+
+
+1) PASTIIN DMG-NYA BENER
+------------------------
+Klik logo Apple () di pojok kiri atas > About This Mac.
+  - Tulisannya "Chip: Apple M1/M2/M3/M4..."  -> pakai NotchKu-AppleSilicon.dmg
+  - Tulisannya "Processor: ... Intel ..."     -> pakai NotchKu-Intel.dmg
+
+
+2) PASANG
+---------
+Seret ikon NotchKu ke folder Applications (yang ada di sebelahnya).
+Abis itu DMG-nya boleh di-eject.
+
+
+3) BUKA PERTAMA KALI
+--------------------
+NotchKu belum terdaftar di Apple, jadi macOS bakal ngeblok waktu pertama dibuka.
+Ini normal. Caranya:
+
+  macOS 15 Sequoia atau lebih baru:
+    a. Buka NotchKu dari folder Applications -> muncul peringatan -> klik "Done".
+    b. Buka System Settings > Privacy & Security.
+    c. Scroll ke bawah, cari tulisan "NotchKu was blocked..." -> klik "Open Anyway".
+    d. Masukin password Mac -> klik "Open Anyway" lagi.
+
+  macOS 14 Sonoma:
+    a. Di folder Applications, klik kanan NotchKu > Open.
+    b. Klik "Open" lagi di peringatan yang muncul.
+
+Cuma perlu sekali. Abis itu NotchKu bisa dibuka biasa.
+
+Kalau muncul tulisan "NotchKu is damaged", buka aplikasi Terminal, ketik ini, tekan Enter:
+    xattr -dr com.apple.quarantine /Applications/NotchKu.app
+Lalu buka NotchKu lagi.
+
+
+4) IZIN
+-------
+NotchKu bakal minta izin waktu fiturnya pertama dipakai. Klik "Allow" / "OK":
+  - Kalender  -> buat nampilin acara hari ini
+  - Kamera    -> buat fitur Mirror (ngaca)
+  - Spotify / Music -> buat nampilin lagu yang lagi diputar
+
+
+5) CARA PAKAI
+-------------
+  - Arahin kursor ke notch (tengah atas layar) -> notch melebar.
+  - Tab di kiri atas: Home (musik + kalender), Shelf (taruh file), Mirror (ngaca).
+  - Drag file ke notch buat disimpen sementara.
+  - Pengaturan: klik ikon NotchKu di menu bar > Pengaturan, atau tombol gerigi di notch.
+  - Di Mac tanpa notch (Intel), NotchKu muncul sebagai "pulau" hitam di tengah atas layar.
+
+
+6) HAPUS NOTCHKU
+----------------
+Klik ikon NotchKu di menu bar > Keluar NotchKu, lalu buang NotchKu dari folder Applications ke Trash.
