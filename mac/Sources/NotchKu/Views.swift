@@ -233,7 +233,8 @@ struct HomeView: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        HStack(spacing: 18) {
+        let m = settings.notchSize.home
+        HStack(spacing: m.cardSpacing) {
             if settings.showNowPlaying {
                 NowPlayingCard()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,7 +247,8 @@ struct HomeView: View {
             }
             if settings.showCalendar {
                 CalendarCard()
-                    .frame(maxWidth: settings.showNowPlaying ? CGFloat(190) : CGFloat.infinity, alignment: .leading)
+                    .frame(width: settings.showNowPlaying ? m.calendarWidth : nil, alignment: .leading)
+                    .frame(maxWidth: settings.showNowPlaying ? nil : .infinity, alignment: .leading)
             }
         }
     }
@@ -254,10 +256,12 @@ struct HomeView: View {
 
 struct NowPlayingCard: View {
     @EnvironmentObject var np: NowPlayingManager
+    @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        HStack(spacing: 14) {
-            ArtworkView(image: np.artwork, size: 100, corner: 14)
+        let m = settings.notchSize.home
+        HStack(spacing: m.cardSpacing - 2) {
+            ArtworkView(image: np.artwork, size: m.artwork, corner: m.artwork * 0.14)
                 .shadow(color: .black.opacity(0.4), radius: 6, x: 0, y: 3)
 
             VStack(alignment: .leading, spacing: 7) {
@@ -277,13 +281,13 @@ struct NowPlayingCard: View {
                             enabled: np.source != .none) { np.seek(to: $0) }
                 }
 
-                HStack(spacing: 14) {
+                HStack(spacing: m.controlSpacing) {
                     ControlButton(icon: "backward.fill", size: 14) { np.previousTrack() }
                     ControlButton(icon: np.isPlaying ? "pause.fill" : "play.fill", size: 20) { np.playPause() }
                     ControlButton(icon: "forward.fill", size: 14) { np.nextTrack() }
                     Spacer(minLength: 4)
                     VolumeSlider(value: np.volume) { np.setVolume($0) }
-                        .frame(width: 92)
+                        .frame(minWidth: 52, maxWidth: 92)
                 }
                 .disabled(np.source == .none)
                 .opacity(np.source == .none ? 0.35 : 1)
@@ -299,18 +303,20 @@ struct NowPlayingCard: View {
 
 struct CalendarCard: View {
     @EnvironmentObject var cal: CalendarManager
+    @EnvironmentObject var settings: AppSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ctx.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: settings.notchSize.home.clockFont, weight: .bold, design: .rounded))
                         .monospacedDigit()
                     Text(ctx.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
 
@@ -334,6 +340,8 @@ struct CalendarCard: View {
                     Text("Nggak ada acara lagi hari ini ✨")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(cal.events.prefix(2).enumerated()), id: \.offset) { _, event in

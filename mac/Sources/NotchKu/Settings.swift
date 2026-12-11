@@ -16,6 +16,23 @@ final class AppSettings: ObservableObject {
             case .large: return "Besar"
             }
         }
+        /// Ukuran-ukuran isi Home, disesuaiin sama lebar notch biar nggak kepotong
+        struct HomeMetrics {
+            let artwork: CGFloat
+            let calendarWidth: CGFloat
+            let clockFont: CGFloat
+            let controlSpacing: CGFloat
+            let cardSpacing: CGFloat
+        }
+
+        var home: HomeMetrics {
+            switch self {
+            case .small:  return HomeMetrics(artwork: 78, calendarWidth: 140, clockFont: 24, controlSpacing: 6, cardSpacing: 12)
+            case .medium: return HomeMetrics(artwork: 96, calendarWidth: 170, clockFont: 28, controlSpacing: 12, cardSpacing: 16)
+            case .large:  return HomeMetrics(artwork: 104, calendarWidth: 190, clockFont: 30, controlSpacing: 14, cardSpacing: 18)
+            }
+        }
+
         var size: CGSize {
             switch self {
             case .small: return CGSize(width: 560, height: 180)
