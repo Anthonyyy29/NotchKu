@@ -4,13 +4,14 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable {
-        case home, shelf, clipboard, mirror
+        case home, shelf, clipboard, reminders, mirror
 
         var icon: String {
             switch self {
             case .home: return "house.fill"
             case .shelf: return "tray.full.fill"
             case .clipboard: return "doc.on.clipboard.fill"
+            case .reminders: return "checklist"
             case .mirror: return "camera.fill"
             }
         }
@@ -49,6 +50,7 @@ final class NotchViewModel: ObservableObject {
     let nowPlaying: NowPlayingManager
     let battery: BatteryManager
     let calendar: CalendarManager
+    let reminders: RemindersManager
     let shelf: ShelfStore
     let camera: CameraManager
     let clipboard: ClipboardManager
@@ -66,6 +68,7 @@ final class NotchViewModel: ObservableObject {
         nowPlaying = NowPlayingManager()
         battery = BatteryManager()
         calendar = CalendarManager()
+        reminders = RemindersManager()
         shelf = ShelfStore()
         camera = CameraManager()
         clipboard = ClipboardManager()
@@ -91,6 +94,10 @@ final class NotchViewModel: ObservableObject {
 
         settings.$showCalendar
             .sink { [weak self] on in if on { self?.calendar.activate() } }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(settings.$showReminders, settings.$showRemindersTab)
+            .sink { [weak self] inHome, tab in if inHome || tab { self?.reminders.activate() } }
             .store(in: &cancellables)
 
         settings.$showClipboard
@@ -137,9 +144,10 @@ final class NotchViewModel: ObservableObject {
 
     var visibleTabs: [Tab] {
         var tabs: [Tab] = []
-        if settings.showNowPlaying || settings.showCalendar { tabs.append(.home) }
+        if settings.showNowPlaying || settings.showCalendar || settings.showReminders { tabs.append(.home) }
         if settings.showShelf { tabs.append(.shelf) }
         if settings.showClipboard { tabs.append(.clipboard) }
+        if settings.showRemindersTab { tabs.append(.reminders) }
         if settings.showMirror { tabs.append(.mirror) }
         return tabs
     }

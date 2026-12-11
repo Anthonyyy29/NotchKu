@@ -25,6 +25,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | ⚡ Aksi cepat | Klik kanan file Shelf: copy path, ZIP, ubah gambar ke JPG/PNG |
 | 🧹 Auto-clear | File di Shelf hilang sendiri setelah 1–24 jam (opsional) |
 | 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume Spotify/Music |
+| ✅ Reminder | Agenda di Home (acara kalender + reminder digabung, urut waktu, bisa dicentang) dan/atau tab Reminder sendiri (lengkap + tambah reminder). Sinkron sama iPhone lewat iCloud |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
 | ⚙️ Pengaturan | Jendela settings (menu bar → Pengaturan… / ⌘, atau tombol ⚙️ di notch) |
 
@@ -165,6 +166,7 @@ NotchKu/
     ├── Features.swift         # ScreenshotWatcher, AirDrop, FileThumbnail
     ├── Clipboard.swift        # ClipboardManager (pin), HotKey (Carbon), tab Clipboard
     ├── ShelfExtras.swift      # DownloadsWatcher, FileActions (path/ZIP/konversi gambar)
+    ├── Reminders.swift        # RemindersManager, Agenda di Home, tab Reminder
     └── Views.swift            # semua tampilan SwiftUI di dalam notch
 ```
 
@@ -239,6 +241,9 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
 - **Aksi cepat:** ZIP pakai `/usr/bin/ditto`, konversi gambar pakai ImageIO (JPG ditempel di latar putih).
   Hasil disimpen di sebelah file asli (atau ~/Downloads kalau folder-nya nggak bisa ditulis).
 - **Auto-clear Shelf:** waktu masuk tiap file disimpen di UserDefaults `shelfAdded`, dicek tiap 1 menit.
+- **Reminder:** EventKit `requestFullAccessToReminders`, ambil reminder belum selesai yang jatuh tempo
+  ≤ hari ini (termasuk yang telat). Centang → `isCompleted = true` + `save`. Reminder baru dari tab → list
+  default, jatuh tempo hari ini. Setting: `showReminders` (Home), `showRemindersTab` (tab).
 - **Seek & volume:** AppleScript `set player position to N` / `set sound volume to N`.
 - **Thumbnail Shelf:** `QLThumbnailGenerator` (QuickLook) + cache.
 - **Mirror:** `AVCaptureSession` + `AVCaptureVideoPreviewLayer`, mirroring via
@@ -281,7 +286,7 @@ Buka saat login pakai `SMAppService.mainApp`.
 8. **Installer DMG** — `./build.sh --dmg` bikin DMG Apple Silicon & Intel + `Cara Install.txt`.
 9. **v1.1.0** — Riwayat Clipboard (jumlah bisa diatur, pin, cari, shortcut ⇧⌘V), Screenshot & Download
    otomatis masuk Shelf, AirDrop, aksi cepat file (path/ZIP/JPG/PNG), auto-clear Shelf, thumbnail asli,
-   seek bar & volume musik.
+   seek bar & volume musik, Reminder (Agenda di Home + tab sendiri), layout Home ngikutin ukuran notch.
 
 ---
 

@@ -193,6 +193,7 @@ struct ExpandedView: View {
                     case .home: HomeView()
                     case .shelf: ShelfView()
                     case .clipboard: ClipboardView()
+                    case .reminders: RemindersView()
                     case .mirror: MirrorView()
                     }
                 }
@@ -239,13 +240,14 @@ struct HomeView: View {
                 NowPlayingCard()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if settings.showNowPlaying && settings.showCalendar {
+            let showAgenda = settings.showCalendar || settings.showReminders
+            if settings.showNowPlaying && showAgenda {
                 Rectangle()
                     .fill(Color.white.opacity(0.1))
                     .frame(width: 1)
                     .padding(.vertical, 6)
             }
-            if settings.showCalendar {
+            if showAgenda {
                 CalendarCard()
                     .frame(width: settings.showNowPlaying ? m.calendarWidth : nil, alignment: .leading)
                     .frame(maxWidth: settings.showNowPlaying ? nil : .infinity, alignment: .leading)
@@ -303,6 +305,7 @@ struct NowPlayingCard: View {
 
 struct CalendarCard: View {
     @EnvironmentObject var cal: CalendarManager
+    @EnvironmentObject var rem: RemindersManager
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
@@ -320,39 +323,14 @@ struct CalendarCard: View {
                 }
             }
 
-            switch cal.state {
-            case .loading:
-                EmptyView()
-            case .denied:
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Akses Kalender belum diizinin")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
-                    Button("Buka Pengaturan") {
-                        openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.blue)
-                }
-            case .ready:
-                if cal.events.isEmpty {
-                    Text("Nggak ada acara lagi hari ini ✨")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(cal.events.prefix(2).enumerated()), id: \.offset) { _, event in
-                            EventRow(event: event)
-                        }
-                    }
-                }
-            }
+            AgendaList(maxItems: settings.notchSize.home.agendaItems,
+                       showMoreLabel: settings.notchSize.home.showMoreLabel)
             Spacer(minLength: 0)
         }
-        .onAppear { cal.refresh() }
+        .onAppear {
+            cal.refresh()
+            rem.refresh()
+        }
     }
 }
 

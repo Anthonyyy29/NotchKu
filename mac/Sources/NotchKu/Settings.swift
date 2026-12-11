@@ -23,13 +23,15 @@ final class AppSettings: ObservableObject {
             let clockFont: CGFloat
             let controlSpacing: CGFloat
             let cardSpacing: CGFloat
+            let agendaItems: Int
+            let showMoreLabel: Bool
         }
 
         var home: HomeMetrics {
             switch self {
-            case .small:  return HomeMetrics(artwork: 78, calendarWidth: 140, clockFont: 24, controlSpacing: 6, cardSpacing: 12)
-            case .medium: return HomeMetrics(artwork: 96, calendarWidth: 170, clockFont: 28, controlSpacing: 12, cardSpacing: 16)
-            case .large:  return HomeMetrics(artwork: 104, calendarWidth: 190, clockFont: 30, controlSpacing: 14, cardSpacing: 18)
+            case .small:  return HomeMetrics(artwork: 78, calendarWidth: 140, clockFont: 24, controlSpacing: 6, cardSpacing: 12, agendaItems: 2, showMoreLabel: false)
+            case .medium: return HomeMetrics(artwork: 96, calendarWidth: 170, clockFont: 28, controlSpacing: 12, cardSpacing: 16, agendaItems: 2, showMoreLabel: true)
+            case .large:  return HomeMetrics(artwork: 104, calendarWidth: 190, clockFont: 30, controlSpacing: 14, cardSpacing: 18, agendaItems: 3, showMoreLabel: true)
             }
         }
 
@@ -43,7 +45,7 @@ final class AppSettings: ObservableObject {
     }
 
     enum DefaultTab: String, CaseIterable, Identifiable {
-        case last, home, shelf, clipboard, mirror
+        case last, home, shelf, clipboard, reminders, mirror
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -51,6 +53,7 @@ final class AppSettings: ObservableObject {
             case .home: return "Home"
             case .shelf: return "Shelf"
             case .clipboard: return "Clipboard"
+            case .reminders: return "Reminder"
             case .mirror: return "Mirror"
             }
         }
@@ -76,6 +79,10 @@ final class AppSettings: ObservableObject {
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
     @Published var showClipboard: Bool { didSet { d.set(showClipboard, forKey: "showClipboard") } }
+    /// Reminder digabung sama acara kalender di Home
+    @Published var showReminders: Bool { didSet { d.set(showReminders, forKey: "showReminders") } }
+    /// Tab Reminder sendiri (lengkap + bisa nambah reminder)
+    @Published var showRemindersTab: Bool { didSet { d.set(showRemindersTab, forKey: "showRemindersTab") } }
     /// Jumlah maksimal riwayat clipboard (5–50)
     @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
     @Published var screenshotToShelf: Bool { didSet { d.set(screenshotToShelf, forKey: "screenshotToShelf") } }
@@ -114,6 +121,8 @@ final class AppSettings: ObservableObject {
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
         showClipboard = bool("showClipboard", true)
+        showReminders = bool("showReminders", true)
+        showRemindersTab = bool("showRemindersTab", false)
         let savedLimit = UserDefaults.standard.object(forKey: "clipboardLimit") as? Int ?? 10
         clipboardLimit = min(max(savedLimit, 5), 50)
         screenshotToShelf = bool("screenshotToShelf", true)
@@ -141,6 +150,8 @@ final class AppSettings: ObservableObject {
         showShelf = true
         showMirror = true
         showClipboard = true
+        showReminders = true
+        showRemindersTab = false
         clipboardLimit = 10
         screenshotToShelf = true
         clipboardHotkey = HotKey.Combo.cmdShiftV.rawValue
@@ -211,7 +222,9 @@ struct SettingsView: View {
 
             Section("Fitur") {
                 Toggle("Now Playing (musik)", isOn: $s.showNowPlaying)
-                Toggle("Jam & Kalender", isOn: $s.showCalendar)
+                Toggle("Acara Kalender di Home", isOn: $s.showCalendar)
+                Toggle("Reminder di Home", isOn: $s.showReminders)
+                Toggle("Tab Reminder sendiri", isOn: $s.showRemindersTab)
                 Toggle("File Shelf", isOn: $s.showShelf)
                 Toggle("Riwayat Clipboard", isOn: $s.showClipboard)
                 Toggle("Mirror (kamera)", isOn: $s.showMirror)

@@ -28,6 +28,10 @@
     <string>NotchKu nampilin acara kalender hari ini di notch.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>NotchKu nampilin acara kalender hari ini di notch.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>NotchKu nampilin &amp; nyentang reminder hari ini di notch.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>NotchKu nampilin &amp; nyentang reminder hari ini di notch.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>NotchKu baca lagu yang lagi diputar di Spotify / Music dan ngontrol play/pause.</string>
     <key>NSDesktopFolderUsageDescription</key>
