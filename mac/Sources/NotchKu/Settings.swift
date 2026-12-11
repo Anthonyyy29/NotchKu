@@ -62,6 +62,12 @@ final class AppSettings: ObservableObject {
     /// Jumlah maksimal riwayat clipboard (5–50)
     @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
     @Published var screenshotToShelf: Bool { didSet { d.set(screenshotToShelf, forKey: "screenshotToShelf") } }
+    /// HotKey.Combo rawValue: off | cmdShiftV | optCmdV | ctrlCmdV
+    @Published var clipboardHotkey: String { didSet { d.set(clipboardHotkey, forKey: "clipboardHotkey") } }
+    @Published var downloadNotify: Bool { didSet { d.set(downloadNotify, forKey: "downloadNotify") } }
+    @Published var downloadToShelf: Bool { didSet { d.set(downloadToShelf, forKey: "downloadToShelf") } }
+    /// 0 = nggak pernah
+    @Published var shelfAutoClearHours: Int { didSet { d.set(shelfAutoClearHours, forKey: "shelfAutoClearHours") } }
 
     // Live activity (waktu notch nutup)
     @Published var musicActivity: Bool { didSet { d.set(musicActivity, forKey: "musicActivity") } }
@@ -94,6 +100,10 @@ final class AppSettings: ObservableObject {
         let savedLimit = UserDefaults.standard.object(forKey: "clipboardLimit") as? Int ?? 10
         clipboardLimit = min(max(savedLimit, 5), 50)
         screenshotToShelf = bool("screenshotToShelf", true)
+        clipboardHotkey = UserDefaults.standard.string(forKey: "clipboardHotkey") ?? HotKey.Combo.cmdShiftV.rawValue
+        downloadNotify = bool("downloadNotify", true)
+        downloadToShelf = bool("downloadToShelf", true)
+        shelfAutoClearHours = UserDefaults.standard.object(forKey: "shelfAutoClearHours") as? Int ?? 0
         musicActivity = bool("musicActivity", true)
         chargingActivity = bool("chargingActivity", true)
         notchSize = NotchSize(rawValue: string("notchSize")) ?? .medium
@@ -116,6 +126,10 @@ final class AppSettings: ObservableObject {
         showClipboard = true
         clipboardLimit = 10
         screenshotToShelf = true
+        clipboardHotkey = HotKey.Combo.cmdShiftV.rawValue
+        downloadNotify = true
+        downloadToShelf = true
+        shelfAutoClearHours = 0
         musicActivity = true
         chargingActivity = true
         notchSize = .medium
@@ -149,7 +163,7 @@ final class SettingsWindowController {
             w.title = "Pengaturan NotchKu"
             w.styleMask = [.titled, .closable, .miniaturizable]
             w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 480, height: 620))
+            w.setContentSize(NSSize(width: 500, height: 720))
             w.center()
             window = w
         }
@@ -182,14 +196,40 @@ struct SettingsView: View {
                 Toggle("Now Playing (musik)", isOn: $s.showNowPlaying)
                 Toggle("Jam & Kalender", isOn: $s.showCalendar)
                 Toggle("File Shelf", isOn: $s.showShelf)
-                Toggle("Screenshot otomatis masuk Shelf", isOn: $s.screenshotToShelf)
-                    .disabled(!s.showShelf)
                 Toggle("Riwayat Clipboard", isOn: $s.showClipboard)
+                Toggle("Mirror (kamera)", isOn: $s.showMirror)
+            }
+
+            Section {
                 Stepper(value: $s.clipboardLimit, in: 5...50, step: 5) {
                     LabeledContent("Simpan maksimal", value: "\(s.clipboardLimit) item")
                 }
-                .disabled(!s.showClipboard)
-                Toggle("Mirror (kamera)", isOn: $s.showMirror)
+                Picker("Shortcut buka Clipboard", selection: $s.clipboardHotkey) {
+                    ForEach(HotKey.Combo.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+            } header: {
+                Text("Clipboard")
+            } footer: {
+                Text("Item yang di-pin nggak dihitung & tetap disimpen walau app ditutup. ⇧⌘V juga dipakai sebagian app buat \"Paste tanpa format\" — ganti shortcut-nya kalau bentrok.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .disabled(!s.showClipboard)
+
+            Section("Shelf & Download") {
+                Toggle("Screenshot otomatis masuk Shelf", isOn: $s.screenshotToShelf)
+                    .disabled(!s.showShelf)
+                Toggle("Notif di notch waktu download selesai", isOn: $s.downloadNotify)
+                Toggle("File download otomatis masuk Shelf", isOn: $s.downloadToShelf)
+                    .disabled(!s.showShelf)
+                Picker("Hapus otomatis file di Shelf", selection: $s.shelfAutoClearHours) {
+                    Text("Nggak pernah").tag(0)
+                    Text("Setelah 1 jam").tag(1)
+                    Text("Setelah 3 jam").tag(3)
+                    Text("Setelah 6 jam").tag(6)
+                    Text("Setelah 12 jam").tag(12)
+                    Text("Setelah 24 jam").tag(24)
+                }
+                .disabled(!s.showShelf)
             }
 
             Section {
@@ -253,7 +293,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 620)
+        .frame(width: 500, height: 720)
     }
 
     private func setLaunchAtLogin(_ on: Bool) {

@@ -17,10 +17,13 @@ final class NotchPanel: NSPanel {
         hasShadow = false
         isMovable = false
         ignoresMouseEvents = true
+        becomesKeyOnlyIfNeeded = true
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
     }
 
-    override var canBecomeKey: Bool { false }
+    // Bisa nerima ketikan (kolom cari clipboard), tapi cuma kalau perlu —
+    // klik tombol biasa nggak bakal nyolong fokus keyboard dari app lain
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
     // Jangan biarin AppKit ngedorong window ke bawah menu bar
@@ -128,10 +131,51 @@ final class NotchController {
                 }
             }
             .store(in: &cancellables)
+
+        // Notch nutup → kalau tadi kita ambil fokus keyboard, balikin ke app sebelumnya
+        vm.$isExpanded
+            .removeDuplicates()
+            .filter { !$0 }
+            .sink { [weak self] _ in self?.giveBackKeyboard() }
+            .store(in: &cancellables)
+
+        // Shortcut buka Clipboard
+        hotKey.action = { [weak self] in
+            guard let self else { return }
+            if self.vm.toggleClipboardFromShortcut() {
+                self.panel.makeKey()
+            }
+        }
+        vm.settings.$clipboardHotkey
+            .removeDuplicates()
+            .sink { [weak self] raw in
+                self?.hotKey.register(HotKey.Combo(rawValue: raw) ?? .off)
+            }
+            .store(in: &cancellables)
+
+        // Klik di luar notch waktu dibuka lewat shortcut → tutup
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.vm.openedByShortcut, self.vm.isExpanded else { return }
+                self.vm.setExpanded(false)
+            }
+        }
     }
 
     private var cancellables = Set<AnyCancellable>()
     private var cleanupTask: Task<Void, Never>?
+    private let hotKey = HotKey(id: 1)
+    private var clickMonitor: Any?
+
+    private func giveBackKeyboard() {
+        guard panel.isKeyWindow else { return }
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            front.activate()
+        } else {
+            panel.resignKey()
+        }
+    }
 
     private func forceRedraw() {
         guard let view = panel.contentView else { return }
@@ -186,6 +230,13 @@ final class NotchController {
         }
 
         if inside { insideTicks += 1; outsideTicks = 0 } else { outsideTicks += 1; insideTicks = 0 }
+
+        // Dibuka lewat shortcut: jangan auto-nutup selama kursor belum pernah masuk.
+        // Begitu kursor masuk, balik ke perilaku hover biasa.
+        if vm.openedByShortcut {
+            if inside && vm.isExpanded { vm.openedByShortcut = false }
+            return
+        }
         let mouseDown = (NSEvent.pressedMouseButtons & 1) != 0
 
         let openTicks = max(1, Int((vm.settings.hoverDelay * 60).rounded()))

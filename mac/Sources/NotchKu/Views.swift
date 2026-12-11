@@ -114,15 +114,15 @@ struct ClosedActivityView: View {
                 ArtworkView(image: np.artwork, size: 20, corner: 5)
                 Spacer(minLength: 0)
                 EqualizerView(playing: np.isPlaying)
-            case .screenshot:
-                if let url = vm.screenshotFlash {
-                    FileThumbnail(url: url, size: 22)
+            case .file:
+                if let flash = vm.fileFlash {
+                    FileThumbnail(url: flash.url, size: 22)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    Spacer(minLength: 0)
+                    Image(systemName: flash.kind == .download ? "arrow.down.circle.fill" : "camera.viewfinder")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(flash.kind == .download ? Color.green : Color.white)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "tray.and.arrow.down.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
             case .none:
                 EmptyView()
             }
@@ -272,34 +272,19 @@ struct NowPlayingCard: View {
                 }
 
                 TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                    let pos = np.currentPosition(at: ctx.date)
-                    let frac = np.duration > 0 ? pos / np.duration : 0
-                    VStack(spacing: 3) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.15))
-                                Capsule().fill(Color.white)
-                                    .frame(width: geo.size.width * CGFloat(frac))
-                            }
-                        }
-                        .frame(height: 4)
-                        HStack {
-                            Text(Self.format(pos))
-                            Spacer()
-                            Text("-" + Self.format(max(np.duration - pos, 0)))
-                        }
-                        .font(.system(size: 9, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.5))
-                    }
+                    SeekBar(position: np.currentPosition(at: ctx.date),
+                            duration: np.duration,
+                            enabled: np.source != .none) { np.seek(to: $0) }
                 }
 
-                HStack(spacing: 22) {
+                HStack(spacing: 14) {
                     ControlButton(icon: "backward.fill", size: 14) { np.previousTrack() }
                     ControlButton(icon: np.isPlaying ? "pause.fill" : "play.fill", size: 20) { np.playPause() }
                     ControlButton(icon: "forward.fill", size: 14) { np.nextTrack() }
+                    Spacer(minLength: 4)
+                    VolumeSlider(value: np.volume) { np.setVolume($0) }
+                        .frame(width: 92)
                 }
-                .frame(maxWidth: .infinity)
                 .disabled(np.source == .none)
                 .opacity(np.source == .none ? 0.35 : 1)
             }
@@ -485,6 +470,24 @@ struct ShelfItemView: View {
             Button("Buka") { NSWorkspace.shared.open(url) }
             Button("Tampilkan di Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Button("Kirim via AirDrop") { AirDrop.send([url]) }
+            Divider()
+            Button("Copy path") { FileActions.copyPath(url) }
+            Button("Kompres jadi ZIP") {
+                Task { if let out = await FileActions.zip(url) { shelf.add([out]) } }
+            }
+            if FileActions.isImage(url) {
+                let ext = url.pathExtension.lowercased()
+                if ext != "jpg" && ext != "jpeg" {
+                    Button("Ubah ke JPG") {
+                        Task { if let out = await FileActions.convertImage(url, to: .jpeg) { shelf.add([out]) } }
+                    }
+                }
+                if ext != "png" {
+                    Button("Ubah ke PNG") {
+                        Task { if let out = await FileActions.convertImage(url, to: .png) { shelf.add([out]) } }
+                    }
+                }
+            }
             Divider()
             Button("Hapus dari Shelf") { shelf.remove(url) }
         }
@@ -681,4 +684,107 @@ struct ControlButton: View {
 
 private func openSettings(_ urlString: String) {
     if let url = URL(string: urlString) { NSWorkspace.shared.open(url) }
+}
+
+// MARK: - Progress bar yang bisa diklik / digeser
+
+struct SeekBar: View {
+    let position: Double
+    let duration: Double
+    let enabled: Bool
+    let onSeek: (Double) -> Void
+
+    @State private var dragFraction: Double?
+    @State private var hover = false
+
+    var body: some View {
+        let fraction = dragFraction ?? (duration > 0 ? min(position / duration, 1) : 0)
+        let shown = dragFraction.map { $0 * duration } ?? position
+        let active = hover || dragFraction != nil
+
+        VStack(spacing: 3) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.15))
+                    Capsule().fill(Color.white)
+                        .frame(width: max(0, geo.size.width * CGFloat(fraction)))
+                    if active && enabled {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 10, height: 10)
+                            .offset(x: geo.size.width * CGFloat(fraction) - 5)
+                    }
+                }
+                .frame(height: active && enabled ? 6 : 4)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            guard enabled, duration > 0 else { return }
+                            dragFraction = min(max(Double(v.location.x / geo.size.width), 0), 1)
+                        }
+                        .onEnded { v in
+                            guard enabled, duration > 0 else { return }
+                            let f = min(max(Double(v.location.x / geo.size.width), 0), 1)
+                            onSeek(f * duration)
+                            dragFraction = nil
+                        }
+                )
+            }
+            .frame(height: 12)
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: active)
+
+            HStack {
+                Text(NowPlayingCard.format(shown))
+                Spacer()
+                Text("-" + NowPlayingCard.format(max(duration - shown, 0)))
+            }
+            .font(.system(size: 9, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(.white.opacity(0.5))
+        }
+    }
+}
+
+// MARK: - Slider volume (gaya tipis kayak progress bar)
+
+struct VolumeSlider: View {
+    let value: Double          // 0–100
+    let onChange: (Double) -> Void
+
+    @State private var dragValue: Double?
+
+    var body: some View {
+        let v = dragValue ?? value
+        HStack(spacing: 5) {
+            Image(systemName: v < 1 ? "speaker.slash.fill" : (v < 50 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(width: 16)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.15))
+                    Capsule().fill(Color.white.opacity(0.85))
+                        .frame(width: max(0, geo.size.width * CGFloat(v / 100)))
+                }
+                .frame(height: dragValue != nil ? 6 : 4)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            let nv = min(max(Double(g.location.x / geo.size.width) * 100, 0), 100)
+                            dragValue = nv
+                            onChange(nv)
+                        }
+                        .onEnded { _ in dragValue = nil }
+                )
+            }
+            .frame(height: 14)
+        }
+        .help("Volume \(Int(v.rounded()))%")
+        .animation(.easeOut(duration: 0.12), value: dragValue != nil)
+    }
 }

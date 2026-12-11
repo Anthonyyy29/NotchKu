@@ -19,6 +19,12 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | 📋 Clipboard | Tab riwayat teks/gambar yang di-copy (jumlahnya diatur 5–50 di Pengaturan), klik buat copy ulang |
 | 📸 Screenshot → Shelf | Screenshot baru otomatis masuk Shelf + live activity sebentar |
 | 📡 AirDrop | Kirim file di Shelf via AirDrop (klik tombol / drop file ke tombol AirDrop) |
+| ⌨️ Shortcut | ⇧⌘V (bisa diganti/dimatiin) buka tab Clipboard + langsung bisa ngetik cari |
+| 📌 Pin & cari | Pin item clipboard (nggak kehapus, disimpen ke disk), cari di riwayat, Enter = copy hasil pertama |
+| ⬇️ Download | File baru di ~/Downloads → live activity + otomatis masuk Shelf |
+| ⚡ Aksi cepat | Klik kanan file Shelf: copy path, ZIP, ubah gambar ke JPG/PNG |
+| 🧹 Auto-clear | File di Shelf hilang sendiri setelah 1–24 jam (opsional) |
+| 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume Spotify/Music |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
 | ⚙️ Pengaturan | Jendela settings (menu bar → Pengaturan… / ⌘, atau tombol ⚙️ di notch) |
 
@@ -156,7 +162,9 @@ NotchKu/
     ├── NotchViewModel.swift   # state utama: buka/tutup, tab, activity, animasi bertahap
     ├── Managers.swift         # NowPlaying, Battery, Calendar, Shelf, Camera
     ├── Settings.swift         # AppSettings (UserDefaults) + jendela Pengaturan
-    ├── Features.swift         # Clipboard, ScreenshotWatcher, AirDrop, FileThumbnail, tab Clipboard
+    ├── Features.swift         # ScreenshotWatcher, AirDrop, FileThumbnail
+    ├── Clipboard.swift        # ClipboardManager (pin), HotKey (Carbon), tab Clipboard
+    ├── ShelfExtras.swift      # DownloadsWatcher, FileActions (path/ZIP/konversi gambar)
     └── Views.swift            # semua tampilan SwiftUI di dalam notch
 ```
 
@@ -221,6 +229,17 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   screenshot yang dibikin setelah fitur nyala. Butuh Spotlight aktif. File baru masuk ~beberapa detik
   setelah thumbnail melayang macOS hilang.
 - **AirDrop:** `NSSharingService(named: .sendViaAirDrop)`.
+- **Shortcut global:** Carbon `RegisterEventHotKey` (nggak butuh izin Accessibility). Panel boleh jadi key
+  window (`becomesKeyOnlyIfNeeded`) biar kolom cari bisa diketik; waktu nutup, fokus dibalikin ke app depan.
+  Dibuka lewat shortcut → nggak auto-nutup sampai shortcut lagi / Esc / Enter / klik di luar
+  (`NSEvent.addGlobalMonitorForEvents`) / kursor masuk lalu keluar.
+- **Pin clipboard:** `~/Library/Application Support/NotchKu/ClipboardPins/` (index.json + file gambar).
+- **Download:** `DispatchSource` pantau ~/Downloads, file sementara (.crdownload, .download, .part, …)
+  dilewatin, nunggu ukuran stabil 1 detik sebelum dianggap selesai.
+- **Aksi cepat:** ZIP pakai `/usr/bin/ditto`, konversi gambar pakai ImageIO (JPG ditempel di latar putih).
+  Hasil disimpen di sebelah file asli (atau ~/Downloads kalau folder-nya nggak bisa ditulis).
+- **Auto-clear Shelf:** waktu masuk tiap file disimpen di UserDefaults `shelfAdded`, dicek tiap 1 menit.
+- **Seek & volume:** AppleScript `set player position to N` / `set sound volume to N`.
 - **Thumbnail Shelf:** `QLThumbnailGenerator` (QuickLook) + cache.
 - **Mirror:** `AVCaptureSession` + `AVCaptureVideoPreviewLayer`, mirroring via
   `connection.isVideoMirrored`. Start di `onAppear`, stop di `onDisappear`.
@@ -260,7 +279,9 @@ Buka saat login pakai `SMAppService.mainApp`.
 7. **Polish animasi** — isi dikunci ukuran penuh (nggak reflow), blur+scale, spring beda buat
    buka/tutup, satu sumber animasi, hover 60 Hz.
 8. **Installer DMG** — `./build.sh --dmg` bikin DMG Apple Silicon & Intel + `Cara Install.txt`.
-9. **v1.1.0** — Riwayat Clipboard, Screenshot otomatis masuk Shelf, AirDrop dari Shelf, thumbnail asli di Shelf.
+9. **v1.1.0** — Riwayat Clipboard (jumlah bisa diatur, pin, cari, shortcut ⇧⌘V), Screenshot & Download
+   otomatis masuk Shelf, AirDrop, aksi cepat file (path/ZIP/JPG/PNG), auto-clear Shelf, thumbnail asli,
+   seek bar & volume musik.
 
 ---
 

@@ -27,6 +27,7 @@ final class NowPlayingManager: ObservableObject {
         var artURL: String
         var duration: Double
         var position: Double
+        var volume: Double
     }
 
     @Published private(set) var source: Source = .none
@@ -36,6 +37,10 @@ final class NowPlayingManager: ObservableObject {
     @Published private(set) var artwork: NSImage?
     @Published private(set) var duration: Double = 0
     @Published private(set) var position: Double = 0
+    /// 0–100, volume di dalam Spotify / Music (bukan volume sistem)
+    @Published private(set) var volume: Double = 50
+    private var volumeEditedAt = Date.distantPast
+    private var volumeTask: Task<Void, Never>?
 
     var preference: AppSettings.MusicSource = .auto {
         didSet { if oldValue != preference { poll() } }
@@ -72,11 +77,34 @@ final class NowPlayingManager: ObservableObject {
     func nextTrack() { command("next track") }
     func previousTrack() { command("previous track") }
 
-    private func command(_ cmd: String) {
+    /// Lompat ke detik tertentu
+    func seek(to seconds: Double) {
+        guard duration > 0 else { return }
+        let target = min(max(seconds, 0), duration)
+        position = target
+        positionDate = Date()
+        command("set player position to \(Int(target.rounded()))")
+    }
+
+    /// Ubah volume app musik (dikirim max ~8x per detik biar nggak banjir AppleScript)
+    func setVolume(_ value: Double) {
+        volume = min(max(value, 0), 100)
+        volumeEditedAt = Date()
+        guard volumeTask == nil else { return }
+        volumeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard let self else { return }
+            self.volumeTask = nil
+            self.command("set sound volume to \(Int(self.volume.rounded()))", repoll: false)
+        }
+    }
+
+    private func command(_ cmd: String, repoll: Bool = true) {
         guard let id = source.bundleID else { return }
         let script = "tell application id \"\(id)\" to \(cmd)"
         queue.async { [weak self] in
             _ = NowPlayingManager.runScript(script)
+            guard repoll else { return }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 self?.poll()
@@ -131,6 +159,8 @@ final class NowPlayingManager: ObservableObject {
         let playing = s.state.contains("play")
         if isPlaying != playing { isPlaying = playing }
         if abs(duration - s.duration) > 0.5 { duration = s.duration }
+        // jangan timpa slider yang lagi digeser user
+        if Date().timeIntervalSince(volumeEditedAt) > 1.5, abs(volume - s.volume) >= 1 { volume = s.volume }
         if abs(currentPosition(at: Date()) - s.position) > 1.5 || !playing {
             position = s.position
             positionDate = Date()
@@ -192,7 +222,7 @@ final class NowPlayingManager: ObservableObject {
                 set ps to (player state as string)
                 if ps is "stopped" then return "stopped"
                 set t to current track
-                return ps & "~|~" & (name of t) & "~|~" & (artist of t) & "~|~" & \(artPart) & "~|~" & ((duration of t) as string) & "~|~" & ((player position) as string)
+                return ps & "~|~" & (name of t) & "~|~" & (artist of t) & "~|~" & \(artPart) & "~|~" & ((duration of t) as string) & "~|~" & ((player position) as string) & "~|~" & ((sound volume) as string)
             on error
                 return "error"
             end try
@@ -203,8 +233,9 @@ final class NowPlayingManager: ObservableObject {
         guard parts.count >= 6 else { return nil }
         var dur = number(parts[4])
         if src == .spotify { dur /= 1000 } // Spotify ngasih milidetik
+        let vol = parts.count >= 7 ? number(parts[6]) : 50
         return Snapshot(source: src, state: parts[0], title: parts[1], artist: parts[2],
-                        artURL: parts[3], duration: dur, position: number(parts[5]))
+                        artURL: parts[3], duration: dur, position: number(parts[5]), volume: vol)
     }
 
     nonisolated private static func number(_ s: String) -> Double {
@@ -327,13 +358,29 @@ final class CalendarManager: ObservableObject {
 final class ShelfStore: ObservableObject {
     @Published private(set) var items: [URL] = []
     private let key = "shelfItems"
+    private let addedKey = "shelfAdded"
+    /// kapan tiap file masuk shelf (path → detik sejak 1970), buat hapus otomatis
+    private var added: [String: Double] = [:]
+    private var cleanTimer: Timer?
+
+    /// 0 = nggak pernah dihapus otomatis
+    var autoClearHours = 0 {
+        didSet { removeExpired() }
+    }
 
     init() {
         let paths = UserDefaults.standard.stringArray(forKey: key) ?? []
+        added = UserDefaults.standard.dictionary(forKey: addedKey) as? [String: Double] ?? [:]
         items = paths
             .map { ShelfStore.normalize(URL(fileURLWithPath: $0)) }
             .filter { !$0.path.hasPrefix("/.file/") && FileManager.default.fileExists(atPath: $0.path) }
+        let now = Date().timeIntervalSince1970
+        for url in items where added[url.path] == nil { added[url.path] = now }
         save() // bersihin entri lama yang rusak
+
+        cleanTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.removeExpired() }
+        }
     }
 
     /// Finder kadang ngirim "file reference URL" (file:///.file/id=123.456) waktu drag & drop.
@@ -347,27 +394,47 @@ final class ShelfStore: ObservableObject {
     }
 
     func add(_ urls: [URL]) {
+        let now = Date().timeIntervalSince1970
         for url in urls where url.isFileURL {
             let u = ShelfStore.normalize(url)
             guard !u.path.hasPrefix("/.file/"),
                   FileManager.default.fileExists(atPath: u.path) else { continue }
             if !items.contains(u) { items.append(u) }
+            added[u.path] = now
         }
         save()
     }
 
     func remove(_ url: URL) {
         items.removeAll { $0 == url }
+        added[url.path] = nil
         save()
     }
 
     func clear() {
         items.removeAll()
+        added.removeAll()
         save()
     }
 
+    /// Buang file yang udah kelamaan di shelf (atau udah dihapus dari disk)
+    private func removeExpired() {
+        let now = Date().timeIntervalSince1970
+        let limit = Double(autoClearHours) * 3600
+        let before = items.count
+        items.removeAll { url in
+            if !FileManager.default.fileExists(atPath: url.path) { return true }
+            guard autoClearHours > 0, let t = added[url.path] else { return false }
+            return now - t > limit
+        }
+        if items.count != before { save() }
+    }
+
     private func save() {
+        let paths = Set(items.map(\.path))
+        added = added.filter { paths.contains($0.key) }
         UserDefaults.standard.set(items.map(\.path), forKey: key)
+        UserDefaults.standard.set(added, forKey: addedKey)
     }
 }
 

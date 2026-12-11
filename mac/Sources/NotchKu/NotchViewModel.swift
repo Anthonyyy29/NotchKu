@@ -17,7 +17,14 @@ final class NotchViewModel: ObservableObject {
     }
 
     enum Activity: Equatable {
-        case none, music, charging, screenshot
+        case none, music, charging, file
+    }
+
+    /// File yang barusan masuk (screenshot / download) — tampil sebentar waktu notch nutup
+    struct FileFlash: Equatable {
+        enum Kind { case screenshot, download }
+        let url: URL
+        let kind: Kind
     }
 
     @Published var isExpanded = false
@@ -27,8 +34,13 @@ final class NotchViewModel: ObservableObject {
     /// false di Mac Intel / layar eksternal (nggak ada notch fisik)
     @Published var hasHardwareNotch = true
     @Published private(set) var showCharging = false
-    /// screenshot yang barusan masuk shelf (buat live activity sebentar)
-    @Published private(set) var screenshotFlash: URL?
+    @Published private(set) var fileFlash: FileFlash?
+
+    /// Notch dibuka lewat shortcut keyboard → tetap kebuka walau kursor jauh,
+    /// sampai shortcut ditekan lagi / Esc / klik di luar / kursor masuk lalu keluar
+    @Published var openedByShortcut = false
+    /// Naik tiap kali shortcut ditekan → kolom cari clipboard minta fokus
+    @Published private(set) var focusSearchToken = 0
 
     /// Ukuran window panel (cukup buat ukuran notch paling besar)
     static let maxExpandedSize = AppSettings.NotchSize.large.size
@@ -41,12 +53,13 @@ final class NotchViewModel: ObservableObject {
     let camera: CameraManager
     let clipboard: ClipboardManager
     let screenshots: ScreenshotWatcher
+    let downloads: DownloadsWatcher
 
     var openSettings: (() -> Void)?
 
     private var cancellables = Set<AnyCancellable>()
     private var chargingTask: Task<Void, Never>?
-    private var screenshotTask: Task<Void, Never>?
+    private var fileFlashTask: Task<Void, Never>?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -57,6 +70,7 @@ final class NotchViewModel: ObservableObject {
         camera = CameraManager()
         clipboard = ClipboardManager()
         screenshots = ScreenshotWatcher()
+        downloads = DownloadsWatcher()
 
         nowPlaying.$isPlaying
             .removeDuplicates()
@@ -94,8 +108,24 @@ final class NotchViewModel: ObservableObject {
         screenshots.onNewScreenshot = { [weak self] url in
             guard let self else { return }
             self.shelf.add([url])
-            self.flashScreenshot(url)
+            self.flashFile(url, kind: .screenshot)
         }
+
+        Publishers.CombineLatest3(settings.$downloadNotify, settings.$downloadToShelf, settings.$showShelf)
+            .sink { [weak self] notify, toShelf, shelfOn in
+                self?.downloads.setEnabled(notify || (toShelf && shelfOn))
+            }
+            .store(in: &cancellables)
+
+        downloads.onNewFile = { [weak self] url in
+            guard let self else { return }
+            if self.settings.downloadToShelf && self.settings.showShelf { self.shelf.add([url]) }
+            if self.settings.downloadNotify { self.flashFile(url, kind: .download) }
+        }
+
+        settings.$shelfAutoClearHours
+            .sink { [weak self] hours in self?.shelf.autoClearHours = hours }
+            .store(in: &cancellables)
 
         battery.onPlugChange = { [weak self] plugged in
             guard let self, plugged, self.settings.chargingActivity else { return }
@@ -117,7 +147,7 @@ final class NotchViewModel: ObservableObject {
     /// Aktivitas kecil yang tampil waktu notch nutup (ala Dynamic Island)
     var activity: Activity {
         if showCharging && settings.chargingActivity { return .charging }
-        if screenshotFlash != nil { return .screenshot }
+        if fileFlash != nil { return .file }
         if settings.musicActivity && settings.showNowPlaying && nowPlaying.isPlaying { return .music }
         return .none
     }
@@ -175,6 +205,7 @@ final class NotchViewModel: ObservableObject {
         } else {
             guard isExpanded, !isCollapsing else { return }
             isCollapsing = true
+            openedByShortcut = false
             phaseTask?.cancel()
 
             // 1) isi mulai fade + blur
@@ -195,13 +226,29 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    func flashScreenshot(_ url: URL) {
-        screenshotTask?.cancel()
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { screenshotFlash = url }
-        screenshotTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_800_000_000)
+    /// Shortcut keyboard ditekan: buka tab Clipboard (atau tutup kalau lagi kebuka)
+    /// - returns: true kalau notch jadi kebuka
+    @discardableResult
+    func toggleClipboardFromShortcut() -> Bool {
+        guard settings.showClipboard else { return false }
+        if isExpanded && !isCollapsing && tab == .clipboard {
+            setExpanded(false)
+            return false
+        }
+        openedByShortcut = true
+        setExpanded(true)
+        tab = .clipboard
+        focusSearchToken += 1
+        return true
+    }
+
+    func flashFile(_ url: URL, kind: FileFlash.Kind) {
+        fileFlashTask?.cancel()
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { fileFlash = FileFlash(url: url, kind: kind) }
+        fileFlashTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.screenshotFlash = nil }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.fileFlash = nil }
         }
     }
 
