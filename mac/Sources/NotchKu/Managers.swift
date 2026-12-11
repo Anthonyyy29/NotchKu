@@ -338,7 +338,7 @@ final class ShelfStore: ObservableObject {
 
     /// Finder kadang ngirim "file reference URL" (file:///.file/id=123.456) waktu drag & drop.
     /// Itu harus diubah dulu ke path asli, kalau nggak nama & ikon file-nya jadi aneh.
-    static func normalize(_ url: URL) -> URL {
+    nonisolated static func normalize(_ url: URL) -> URL {
         var u = url
         if let real = (url as NSURL).filePathURL {
             u = real

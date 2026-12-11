@@ -4,19 +4,20 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable {
-        case home, shelf, mirror
+        case home, shelf, clipboard, mirror
 
         var icon: String {
             switch self {
             case .home: return "house.fill"
             case .shelf: return "tray.full.fill"
+            case .clipboard: return "doc.on.clipboard.fill"
             case .mirror: return "camera.fill"
             }
         }
     }
 
     enum Activity: Equatable {
-        case none, music, charging
+        case none, music, charging, screenshot
     }
 
     @Published var isExpanded = false
@@ -26,6 +27,8 @@ final class NotchViewModel: ObservableObject {
     /// false di Mac Intel / layar eksternal (nggak ada notch fisik)
     @Published var hasHardwareNotch = true
     @Published private(set) var showCharging = false
+    /// screenshot yang barusan masuk shelf (buat live activity sebentar)
+    @Published private(set) var screenshotFlash: URL?
 
     /// Ukuran window panel (cukup buat ukuran notch paling besar)
     static let maxExpandedSize = AppSettings.NotchSize.large.size
@@ -36,11 +39,14 @@ final class NotchViewModel: ObservableObject {
     let calendar: CalendarManager
     let shelf: ShelfStore
     let camera: CameraManager
+    let clipboard: ClipboardManager
+    let screenshots: ScreenshotWatcher
 
     var openSettings: (() -> Void)?
 
     private var cancellables = Set<AnyCancellable>()
     private var chargingTask: Task<Void, Never>?
+    private var screenshotTask: Task<Void, Never>?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -49,6 +55,8 @@ final class NotchViewModel: ObservableObject {
         calendar = CalendarManager()
         shelf = ShelfStore()
         camera = CameraManager()
+        clipboard = ClipboardManager()
+        screenshots = ScreenshotWatcher()
 
         nowPlaying.$isPlaying
             .removeDuplicates()
@@ -71,6 +79,20 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] on in if on { self?.calendar.activate() } }
             .store(in: &cancellables)
 
+        settings.$showClipboard
+            .sink { [weak self] on in self?.clipboard.enabled = on }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(settings.$screenshotToShelf, settings.$showShelf)
+            .sink { [weak self] toShelf, shelfOn in self?.screenshots.setEnabled(toShelf && shelfOn) }
+            .store(in: &cancellables)
+
+        screenshots.onNewScreenshot = { [weak self] url in
+            guard let self else { return }
+            self.shelf.add([url])
+            self.flashScreenshot(url)
+        }
+
         battery.onPlugChange = { [weak self] plugged in
             guard let self, plugged, self.settings.chargingActivity else { return }
             self.flashCharging()
@@ -83,6 +105,7 @@ final class NotchViewModel: ObservableObject {
         var tabs: [Tab] = []
         if settings.showNowPlaying || settings.showCalendar { tabs.append(.home) }
         if settings.showShelf { tabs.append(.shelf) }
+        if settings.showClipboard { tabs.append(.clipboard) }
         if settings.showMirror { tabs.append(.mirror) }
         return tabs
     }
@@ -90,6 +113,7 @@ final class NotchViewModel: ObservableObject {
     /// Aktivitas kecil yang tampil waktu notch nutup (ala Dynamic Island)
     var activity: Activity {
         if showCharging && settings.chargingActivity { return .charging }
+        if screenshotFlash != nil { return .screenshot }
         if settings.musicActivity && settings.showNowPlaying && nowPlaying.isPlaying { return .music }
         return .none
     }
@@ -164,6 +188,16 @@ final class NotchViewModel: ObservableObject {
                 guard !Task.isCancelled, !self.isExpanded else { return }
                 self.contentMounted = false
             }
+        }
+    }
+
+    func flashScreenshot(_ url: URL) {
+        screenshotTask?.cancel()
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { screenshotFlash = url }
+        screenshotTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_800_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.screenshotFlash = nil }
         }
     }
 

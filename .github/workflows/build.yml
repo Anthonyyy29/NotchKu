@@ -4,9 +4,10 @@ name: Build NotchKu
 #   build Mac + Windows → taruh semua installer di halaman Release
 #   Nama release = versi di windows/src-tauri/tauri.conf.json (mis. v1.0.0).
 #   Naikin versinya buat bikin release baru; kalau versinya sama, installer di release itu diperbarui.
+#   Cabang dev/** → cuma build Mac buat ngecek kodenya (tanpa Release).
 on:
   push:
-    branches: [main]
+    branches: [main, "dev/**"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -34,6 +35,7 @@ jobs:
 
   windows:
     name: Windows (installer .exe + .msi)
+    if: ${{ !startsWith(github.ref, 'refs/heads/dev/') }}
     runs-on: windows-latest
     defaults:
       run:

@@ -16,6 +16,9 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
 | 🪞 Mirror | Ngaca pakai kamera depan (kamera cuma nyala waktu tab Mirror kebuka) |
 | 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
+| 📋 Clipboard | Tab riwayat 10 teks/gambar terakhir yang di-copy, klik buat copy ulang |
+| 📸 Screenshot → Shelf | Screenshot baru otomatis masuk Shelf + live activity sebentar |
+| 📡 AirDrop | Kirim file di Shelf via AirDrop (klik tombol / drop file ke tombol AirDrop) |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
 | ⚙️ Pengaturan | Jendela settings (menu bar → Pengaturan… / ⌘, atau tombol ⚙️ di notch) |
 
@@ -153,6 +156,7 @@ NotchKu/
     ├── NotchViewModel.swift   # state utama: buka/tutup, tab, activity, animasi bertahap
     ├── Managers.swift         # NowPlaying, Battery, Calendar, Shelf, Camera
     ├── Settings.swift         # AppSettings (UserDefaults) + jendela Pengaturan
+    ├── Features.swift         # Clipboard, ScreenshotWatcher, AirDrop, FileThumbnail, tab Clipboard
     └── Views.swift            # semua tampilan SwiftUI di dalam notch
 ```
 
@@ -210,6 +214,14 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   sampai akhir hari, tampil maks 2.
 - **Shelf:** simpan path file di UserDefaults key `shelfItems`. Drop pakai `.onDrop([.fileURL])`,
   drag keluar pakai `NSItemProvider(contentsOf:)`.
+- **Clipboard:** polling `NSPasteboard.changeCount` tiap 0,5 detik. Maks 10 item, cuma di memori
+  (nggak disimpen ke disk). Isi dari password manager (`org.nspasteboard.ConcealedType` dll.) & copy
+  file di Finder dilewatin. Gambar disimpen sebagai data PNG/TIFF asli + thumbnail kecil (ImageIO).
+- **Screenshot → Shelf:** `NSMetadataQuery` dengan `kMDItemIsScreenCapture == 1` (Spotlight), cuma
+  screenshot yang dibikin setelah fitur nyala. Butuh Spotlight aktif. File baru masuk ~beberapa detik
+  setelah thumbnail melayang macOS hilang.
+- **AirDrop:** `NSSharingService(named: .sendViaAirDrop)`.
+- **Thumbnail Shelf:** `QLThumbnailGenerator` (QuickLook) + cache.
 - **Mirror:** `AVCaptureSession` + `AVCaptureVideoPreviewLayer`, mirroring via
   `connection.isVideoMirrored`. Start di `onAppear`, stop di `onDisappear`.
 
@@ -248,6 +260,7 @@ Buka saat login pakai `SMAppService.mainApp`.
 7. **Polish animasi** — isi dikunci ukuran penuh (nggak reflow), blur+scale, spring beda buat
    buka/tutup, satu sumber animasi, hover 60 Hz.
 8. **Installer DMG** — `./build.sh --dmg` bikin DMG Apple Silicon & Intel + `Cara Install.txt`.
+9. **v1.1.0** — Riwayat Clipboard, Screenshot otomatis masuk Shelf, AirDrop dari Shelf, thumbnail asli di Shelf.
 
 ---
 

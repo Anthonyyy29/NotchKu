@@ -26,13 +26,14 @@ final class AppSettings: ObservableObject {
     }
 
     enum DefaultTab: String, CaseIterable, Identifiable {
-        case last, home, shelf, mirror
+        case last, home, shelf, clipboard, mirror
         var id: String { rawValue }
         var label: String {
             switch self {
             case .last: return "Terakhir dibuka"
             case .home: return "Home"
             case .shelf: return "Shelf"
+            case .clipboard: return "Clipboard"
             case .mirror: return "Mirror"
             }
         }
@@ -57,6 +58,8 @@ final class AppSettings: ObservableObject {
     @Published var showCalendar: Bool { didSet { d.set(showCalendar, forKey: "showCalendar") } }
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
+    @Published var showClipboard: Bool { didSet { d.set(showClipboard, forKey: "showClipboard") } }
+    @Published var screenshotToShelf: Bool { didSet { d.set(screenshotToShelf, forKey: "screenshotToShelf") } }
 
     // Live activity (waktu notch nutup)
     @Published var musicActivity: Bool { didSet { d.set(musicActivity, forKey: "musicActivity") } }
@@ -85,6 +88,8 @@ final class AppSettings: ObservableObject {
         showCalendar = bool("showCalendar", true)
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
+        showClipboard = bool("showClipboard", true)
+        screenshotToShelf = bool("screenshotToShelf", true)
         musicActivity = bool("musicActivity", true)
         chargingActivity = bool("chargingActivity", true)
         notchSize = NotchSize(rawValue: string("notchSize")) ?? .medium
@@ -104,6 +109,8 @@ final class AppSettings: ObservableObject {
         showCalendar = true
         showShelf = true
         showMirror = true
+        showClipboard = true
+        screenshotToShelf = true
         musicActivity = true
         chargingActivity = true
         notchSize = .medium
@@ -170,6 +177,9 @@ struct SettingsView: View {
                 Toggle("Now Playing (musik)", isOn: $s.showNowPlaying)
                 Toggle("Jam & Kalender", isOn: $s.showCalendar)
                 Toggle("File Shelf", isOn: $s.showShelf)
+                Toggle("Screenshot otomatis masuk Shelf", isOn: $s.screenshotToShelf)
+                    .disabled(!s.showShelf)
+                Toggle("Riwayat Clipboard (10 terakhir)", isOn: $s.showClipboard)
                 Toggle("Mirror (kamera)", isOn: $s.showMirror)
             }
 

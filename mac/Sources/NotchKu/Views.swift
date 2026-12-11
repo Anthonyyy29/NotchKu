@@ -114,6 +114,15 @@ struct ClosedActivityView: View {
                 ArtworkView(image: np.artwork, size: 20, corner: 5)
                 Spacer(minLength: 0)
                 EqualizerView(playing: np.isPlaying)
+            case .screenshot:
+                if let url = vm.screenshotFlash {
+                    FileThumbnail(url: url, size: 22)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "tray.and.arrow.down.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
             case .none:
                 EmptyView()
             }
@@ -183,6 +192,7 @@ struct ExpandedView: View {
                     switch vm.tab {
                     case .home: HomeView()
                     case .shelf: ShelfView()
+                    case .clipboard: ClipboardView()
                     case .mirror: MirrorView()
                     }
                 }
@@ -387,6 +397,14 @@ struct ShelfView: View {
     @EnvironmentObject var vm: NotchViewModel
 
     var body: some View {
+        HStack(spacing: 8) {
+            shelfContent
+            AirDropZone(urls: shelf.items)
+        }
+    }
+
+    @ViewBuilder
+    private var shelfContent: some View {
         if shelf.items.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down.fill")
@@ -434,9 +452,8 @@ struct ShelfItemView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                .resizable()
-                .frame(width: 54, height: 54)
+            FileThumbnail(url: url, size: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             Text(url.lastPathComponent)
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(1)
@@ -467,6 +484,7 @@ struct ShelfItemView: View {
         .contextMenu {
             Button("Buka") { NSWorkspace.shared.open(url) }
             Button("Tampilkan di Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Kirim via AirDrop") { AirDrop.send([url]) }
             Divider()
             Button("Hapus dari Shelf") { shelf.remove(url) }
         }

@@ -91,6 +91,7 @@ final class NotchController {
             .environmentObject(vm.calendar)
             .environmentObject(vm.shelf)
             .environmentObject(vm.camera)
+            .environmentObject(vm.clipboard)
 
         let host = FirstMouseHostingView(rootView: AnyView(root))
         host.sizingOptions = []
