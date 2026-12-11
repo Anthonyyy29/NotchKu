@@ -32,8 +32,8 @@ Target: Windows 10 (1809+) / Windows 11, 64-bit.
 
 ### A. Lewat GitHub Actions (nggak perlu PC Windows)
 Workflow-nya ada di root repo: `.github/workflows/build.yml` (nge-build Mac + Windows sekaligus).
-1. Push ke branch `main` → buka tab **Actions** → run **Build NotchKu** → download artifact **NotchKu-Windows**
-2. Atau push tag (mis. `git tag v1.0.1 && git push origin v1.0.1`) → installer otomatis muncul di halaman **Releases**
+1. Push ke branch `main` → ±15 menit kemudian installer muncul di halaman **Releases** (nama = versi di `tauri.conf.json`)
+2. Juga bisa diambil dari tab **Actions** → run **Build NotchKu** → artifact **NotchKu-Windows**
 3. Isinya: `NotchKu_<versi>_x64-setup.exe` (installer) dan `NotchKu_<versi>_x64_en-US.msi`
 
 ### B. Langsung di PC Windows

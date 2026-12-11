@@ -39,13 +39,11 @@ Panduan build & catatan pengembangan: [`mac/BUILD.md`](mac/BUILD.md) · [`window
 
 ## 🔨 Build otomatis
 
-GitHub Actions (`.github/workflows/build.yml`) nge-build semuanya:
-- **Push ke `main`** → installer Mac & Windows ada di tab **Actions** (bagian *Artifacts*)
-- **Push tag `v…`** → otomatis bikin halaman **Release** berisi semua installer
+GitHub Actions (`.github/workflows/build.yml`) nge-build semuanya tiap **push ke `main`**,
+terus naruh DMG Mac + installer Windows di halaman **Releases** (nama release = versi app).
 
 Rilis versi baru:
-```bash
-# naikin versi dulu di mac/Support/Info.plist dan windows/src-tauri/tauri.conf.json
-git tag v1.0.1
-git push origin v1.0.1
-```
+1. Naikin versi di `mac/Support/Info.plist` (`CFBundleShortVersionString`) dan `windows/src-tauri/tauri.conf.json` (`version`)
+2. Commit & push ke `main` → ±15 menit kemudian release baru muncul
+
+Kalau versinya nggak dinaikin, installer di release yang sama cuma diperbarui.

@@ -1,8 +1,9 @@
 name: Build NotchKu
 
-# - Tiap push ke main      → build Mac + Windows, hasilnya di tab Actions (artifact)
-# - Push tag v* (mis. v1.0.0) → build + bikin halaman Release berisi semua installer
-# - Bisa juga dijalanin manual: tab Actions → Build NotchKu → Run workflow
+# Tiap push ke main (atau tag v*, atau manual lewat tab Actions → Run workflow):
+#   build Mac + Windows → taruh semua installer di halaman Release
+#   Nama release = versi di windows/src-tauri/tauri.conf.json (mis. v1.0.0).
+#   Naikin versinya buat bikin release baru; kalau versinya sama, installer di release itu diperbarui.
 on:
   push:
     branches: [main]
@@ -63,10 +64,24 @@ jobs:
 
   release:
     name: Bikin Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: [mac, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: windows/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+
+      - name: Tentuin versi
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$(jq -r .version windows/src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -74,7 +89,10 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: NotchKu ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: NotchKu ${{ steps.ver.outputs.tag }}
+          make_latest: true
           files: dist/*
           body: |
             ## Download
