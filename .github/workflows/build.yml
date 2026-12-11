@@ -93,7 +93,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: NotchKu ${{ steps.ver.outputs.tag }}
           make_latest: true
-          files: dist/*
+          files: dist/**/*
           body: |
             ## Download
 
