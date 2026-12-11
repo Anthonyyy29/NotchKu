@@ -1,6 +1,6 @@
 //! Deteksi kursor (60x/detik): buka/tutup pulau + atur klik tembus.
 
-use crate::SharedState;
+use crate::{memory, SharedState};
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -67,6 +67,8 @@ pub fn start(app: AppHandle, shared: SharedState) {
         let mut inside_ticks: u32 = 0;
         let mut outside_ticks: u32 = 0;
         let mut tick: u64 = 0;
+        let mut idle_ticks: u32 = 0;
+        let mut low_memory = false;
 
         loop {
             thread::sleep(Duration::from_millis(16));
@@ -122,6 +124,23 @@ pub fn start(app: AppHandle, shared: SharedState) {
             } else {
                 outside_ticks += 1;
                 inside_ticks = 0;
+            }
+
+            // Hemat RAM: 2 detik setelah pulau nutup & kursor jauh → WebView2 mode hemat.
+            // Begitu kursor nyentuh pulau → balik normal (sebelum pulau melebar).
+            let active = expanded || inside || drop_hover;
+            if active {
+                idle_ticks = 0;
+                if low_memory {
+                    memory::set_low_memory(&win, false);
+                    low_memory = false;
+                }
+            } else {
+                idle_ticks = idle_ticks.saturating_add(1);
+                if !low_memory && idle_ticks >= 120 {
+                    memory::set_low_memory(&win, true);
+                    low_memory = true;
+                }
             }
 
             if !expanded && (drop_hover || (inside && inside_ticks >= open_ticks)) {

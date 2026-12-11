@@ -4,6 +4,7 @@
 mod battery;
 mod hover;
 mod media;
+mod memory;
 mod settings;
 mod shelf;
 
@@ -29,6 +30,11 @@ pub struct Shared {
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
+
+/// Argumen WebView2 biar lebih hemat RAM.
+/// HARUS sama persis dengan `additionalBrowserArgs` di tauri.conf.json
+/// (semua jendela pakai mesin WebView2 yang sama).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-extensions --disable-background-networking --disable-component-update --disable-sync --no-pings --renderer-process-limit=1";
 
 // ---------- commands ----------
 
@@ -90,6 +96,7 @@ fn show_settings(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Pengaturan NotchKu")
+        .additional_browser_args(BROWSER_ARGS)
         .inner_size(520.0, 720.0)
         .resizable(false)
         .maximizable(false)

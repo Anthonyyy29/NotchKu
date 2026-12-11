@@ -132,6 +132,16 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
 - **Mirror:** `getUserMedia` di WebView2, kamera dimatiin 300 ms setelah keluar tab/pulau nutup.
 - **Autostart:** plugin `tauri-plugin-autostart`.
 
+### Pemakaian RAM
+- Bagian Rust-nya kecil (±10–20 MB). Yang besar itu **WebView2** (mesin Edge) yang jalan sebagai
+  beberapa proses (browser, GPU, renderer, utility) — di Task Manager dihitung di bawah NotchKu.
+- Penghematan yang dipasang:
+  1. `additionalBrowserArgs` (di `tauri.conf.json` **dan** `BROWSER_ARGS` di `main.rs` — harus sama persis):
+     matiin extension, sync, background networking, component update, dan `--renderer-process-limit=1`
+  2. `memory.rs`: 2 detik setelah pulau nutup → `MemoryUsageTargetLevel = Low` (WebView2 buang cache);
+     balik `Normal` begitu kursor nyentuh pulau
+- Kalau mau jauh lebih ringan (±20–40 MB) harus ganti UI ke native (Win32/Direct2D/WinUI) → tulis ulang tampilan.
+
 ### Event & command (Rust ↔ JS)
 | Event (Rust → JS) | Isi |
 |---|---|
@@ -176,6 +186,7 @@ cargo check --target x86_64-pc-windows-msvc
 
 1. **v1.0** — Pulau + hover + klik tembus, Home (media + jam), Shelf, Mirror, charging, live activity,
    tray icon, jendela Pengaturan, autostart, installer NSIS + MSI, GitHub Actions.
+2. **v1.0.1** — Hemat RAM: argumen WebView2 + mode memori Low waktu pulau nutup.
 
 ## 9. Ide Lanjutan
 
