@@ -77,6 +77,43 @@ final class NowPlayingManager: ObservableObject {
     func nextTrack() { command("next track") }
     func previousTrack() { command("previous track") }
 
+    /// Buka app musiknya & langsung ke lagu yang lagi jalan
+    func openPlayer() {
+        switch source {
+        case .spotify:
+            queue.async {
+                // spotify:track:xxxx → Spotify kebuka di halaman lagu itu (lagunya nggak keputus)
+                let uri = NowPlayingManager.runScript(
+                    "tell application id \"com.spotify.client\" to return spotify url of current track"
+                )?.stringValue
+                Task { @MainActor in
+                    if let uri, uri.hasPrefix("spotify:"), let url = URL(string: uri) {
+                        NSWorkspace.shared.open(url)
+                    } else {
+                        NowPlayingManager.activateApp("com.spotify.client")
+                    }
+                }
+            }
+        case .music:
+            queue.async {
+                _ = NowPlayingManager.runScript("""
+                tell application id "com.apple.Music"
+                    activate
+                    try
+                        reveal current track
+                    end try
+                end tell
+                """)
+            }
+        case .none:
+            break
+        }
+    }
+
+    nonisolated static func activateApp(_ bundleID: String) {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.activate()
+    }
+
     /// Lompat ke detik tertentu
     func seek(to seconds: Double) {
         guard duration > 0 else { return }

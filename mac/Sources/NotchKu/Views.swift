@@ -279,23 +279,60 @@ struct HomeView: View {
 struct NowPlayingCard: View {
     @EnvironmentObject var np: NowPlayingManager
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var vm: NotchViewModel
+    @State private var hoverSong = false
+
+    private var appName: String {
+        switch np.source {
+        case .spotify: return "Spotify"
+        case .music: return "Music"
+        case .none: return ""
+        }
+    }
+
+    /// Klik cover / judul → buka app musiknya di lagu yang lagi jalan, notch ditutup
+    private func openSong() {
+        guard np.source != .none else { return }
+        np.openPlayer()
+        vm.setExpanded(false)
+    }
 
     var body: some View {
         let m = settings.notchSize.home
         HStack(spacing: m.cardSpacing - 2) {
             ArtworkView(image: np.artwork, size: m.artwork, corner: m.artwork * 0.14)
                 .shadow(color: .black.opacity(0.4), radius: 6, x: 0, y: 3)
+                .overlay {
+                    if hoverSong && np.source != .none {
+                        RoundedRectangle(cornerRadius: m.artwork * 0.14, style: .continuous)
+                            .fill(Color.black.opacity(0.45))
+                        Image(systemName: "arrow.up.forward.app.fill")
+                            .font(.system(size: m.artwork * 0.24, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .scaleEffect(hoverSong && np.source != .none ? 1.03 : 1)
+                .animation(.easeOut(duration: 0.15), value: hoverSong)
+                .contentShape(Rectangle())
+                .onHover { hoverSong = $0 }
+                .onTapGesture { openSong() }
+                .help(np.source == .none ? "" : "Buka di \(appName)")
 
             VStack(alignment: .leading, spacing: 7) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(np.title.isEmpty ? "Lagi nggak ada musik" : np.title)
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
+                        .underline(hoverSong && np.source != .none, color: .white.opacity(0.6))
                     Text(np.artist.isEmpty ? "Putar sesuatu di Spotify / Music" : np.artist)
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
                 }
+                .contentShape(Rectangle())
+                .onHover { hoverSong = $0 }
+                .onTapGesture { openSong() }
+                .help(np.source == .none ? "" : "Buka di \(appName)")
 
                 TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
                     SeekBar(position: np.currentPosition(at: ctx.date),
