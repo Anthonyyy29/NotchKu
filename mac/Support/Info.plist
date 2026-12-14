@@ -24,6 +24,8 @@
     <true/>
     <key>NSCameraUsageDescription</key>
     <string>NotchKu pakai kamera buat fitur Mirror (ngaca) di notch.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>NotchKu butuh mikrofon buat ngerekam suara di video Mirror.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>NotchKu nampilin acara kalender hari ini di notch.</string>
     <key>NSCalendarsUsageDescription</key>

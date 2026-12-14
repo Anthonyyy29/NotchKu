@@ -28,12 +28,12 @@ final class NotchViewModel: ObservableObject {
     }
 
     enum Activity: Equatable {
-        case none, music, charging, file
+        case none, music, charging, file, recording
     }
 
     /// File yang barusan masuk (screenshot / download) — tampil sebentar waktu notch nutup
     struct FileFlash: Equatable {
-        enum Kind { case screenshot, download }
+        enum Kind { case screenshot, download, capture }
         let url: URL
         let kind: Kind
     }
@@ -89,6 +89,22 @@ final class NotchViewModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+
+        camera.$isRecording
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        settings.$mirrorFlip
+            .sink { [weak self] on in self?.camera.mirrored = on }
+            .store(in: &cancellables)
+
+        // Foto / video / GIF dari Mirror → masuk Shelf + notif kecil di notch
+        camera.onSaved = { [weak self] url in
+            guard let self else { return }
+            if self.settings.showShelf { self.shelf.add([url]) }
+            self.flashFile(url, kind: .capture)
+        }
 
         settings.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -164,6 +180,7 @@ final class NotchViewModel: ObservableObject {
 
     /// Aktivitas kecil yang tampil waktu notch nutup (ala Dynamic Island)
     var activity: Activity {
+        if camera.isRecording { return .recording }
         if showCharging && settings.chargingActivity { return .charging }
         if fileFlash != nil { return .file }
         if settings.musicActivity && settings.showNowPlaying && nowPlaying.isPlaying { return .music }

@@ -95,6 +95,7 @@ struct NotchRootView: View {
 
 struct ClosedActivityView: View {
     @EnvironmentObject var vm: NotchViewModel
+    @EnvironmentObject var camera: CameraManager
     @EnvironmentObject var np: NowPlayingManager
     @EnvironmentObject var battery: BatteryManager
 
@@ -119,9 +120,24 @@ struct ClosedActivityView: View {
                     FileThumbnail(url: flash.url, size: 22)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     Spacer(minLength: 0)
-                    Image(systemName: flash.kind == .download ? "arrow.down.circle.fill" : "camera.viewfinder")
+                    Image(systemName: flash.kind == .download ? "arrow.down.circle.fill"
+                          : flash.kind == .capture ? "camera.fill" : "camera.viewfinder")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(flash.kind == .download ? Color.green : Color.white)
+                }
+            case .recording:
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 9, height: 9)
+                    .modifier(Pulse())
+                Spacer(minLength: 0)
+                if let start = camera.recordingStart {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(MirrorView.duration(ctx.date.timeIntervalSince(start)))
+                            .font(.system(size: 12, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.red)
+                    }
                 }
             case .none:
                 EmptyView()
@@ -535,94 +551,6 @@ struct ShelfItemView: View {
             Button("Hapus dari Shelf") { shelf.remove(url) }
         }
         .help(url.path)
-    }
-}
-
-// MARK: - Mirror
-
-struct MirrorView: View {
-    @EnvironmentObject var camera: CameraManager
-    @EnvironmentObject var settings: AppSettings
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05))
-            switch camera.status {
-            case .denied:
-                VStack(spacing: 6) {
-                    Image(systemName: "video.slash.fill").font(.system(size: 22))
-                    Text("Akses kamera ditolak").font(.system(size: 12, weight: .medium))
-                    Button("Buka Pengaturan") {
-                        openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.blue)
-                }
-                .foregroundStyle(.white.opacity(0.7))
-            case .noCamera:
-                Text("Kamera nggak ketemu").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-            case .idle, .running:
-                CameraPreview(session: camera.session, cornerRadius: 16,
-                              running: camera.status == .running, mirrored: settings.mirrorFlip)
-            }
-        }
-        .frame(maxWidth: 300)
-        .frame(maxWidth: .infinity)
-        .onAppear { camera.start() }
-        .onDisappear { camera.stop() }
-    }
-}
-
-struct CameraPreview: NSViewRepresentable {
-    let session: AVCaptureSession
-    var cornerRadius: CGFloat
-    var running: Bool
-    var mirrored: Bool
-
-    func makeNSView(context: Context) -> PreviewNSView {
-        let v = PreviewNSView(session: session, cornerRadius: cornerRadius)
-        v.mirrored = mirrored
-        return v
-    }
-
-    func updateNSView(_ nsView: PreviewNSView, context: Context) {
-        nsView.mirrored = mirrored
-        nsView.applyMirroring()
-    }
-}
-
-final class PreviewNSView: NSView {
-    private let previewLayer: AVCaptureVideoPreviewLayer
-    var mirrored = true
-
-    init(session: AVCaptureSession, cornerRadius: CGFloat) {
-        previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = cornerRadius
-        layer?.masksToBounds = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        previewLayer.videoGravity = .resizeAspectFill
-        layer?.addSublayer(previewLayer)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        previewLayer.frame = bounds
-        CATransaction.commit()
-        applyMirroring()
-    }
-
-    /// Biar kayak ngaca beneran (kiri-kanan dibalik)
-    func applyMirroring() {
-        guard let c = previewLayer.connection, c.isVideoMirroringSupported else { return }
-        if c.automaticallyAdjustsVideoMirroring { c.automaticallyAdjustsVideoMirroring = false }
-        if c.isVideoMirrored != mirrored { c.isVideoMirrored = mirrored }
     }
 }
 

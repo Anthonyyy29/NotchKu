@@ -14,7 +14,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 |---|---|
 | 🏠 Home | Now Playing (Spotify / Apple Music) + kontrol, jam, tanggal, acara kalender hari ini |
 | 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
-| 🪞 Mirror | Ngaca pakai kamera depan (kamera cuma nyala waktu tab Mirror kebuka) |
+| 🪞 Mirror | Ngaca pakai kamera depan + **foto, video (bisa pakai suara), GIF boomerang 3 detik**, timer 3 detik, ring light, filter (Hitam Putih/Hangat/Dingin/Vintage), zoom 1–3x. Hasil ke ~/Pictures/NotchKu + otomatis masuk Shelf |
 | 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
 | 📋 Clipboard | Tab riwayat teks/gambar yang di-copy (jumlahnya diatur 5–50 di Pengaturan), klik buat copy ulang |
 | 📸 Screenshot → Shelf | Screenshot baru otomatis masuk Shelf + live activity sebentar |
@@ -168,6 +168,8 @@ NotchKu/
     ├── Clipboard.swift        # ClipboardManager (pin), HotKey (Carbon), tab Clipboard
     ├── ShelfExtras.swift      # DownloadsWatcher, FileActions (path/ZIP/konversi gambar)
     ├── Reminders.swift        # RemindersManager, Agenda di Home, tab Reminder
+    ├── Camera.swift           # CameraManager: olah frame, foto, video, GIF
+    ├── MirrorView.swift       # tab Mirror: kaca, toolbar, tombol jepret
     └── Views.swift            # semua tampilan SwiftUI di dalam notch
 ```
 
@@ -249,8 +251,13 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   Music → `activate` + `reveal current track`. Lirik belum ada (Spotify nggak nyediain API lirik).
 - **Seek & volume:** AppleScript `set player position to N` / `set sound volume to N`.
 - **Thumbnail Shelf:** `QLThumbnailGenerator` (QuickLook) + cache.
-- **Mirror:** `AVCaptureSession` + `AVCaptureVideoPreviewLayer`, mirroring via
-  `connection.isVideoMirrored`. Start di `onAppear`, stop di `onDisappear`.
+- **Mirror (`Camera.swift`, `MirrorView.swift`):** `AVCaptureVideoDataOutput` 720p → tiap frame diolah
+  CoreImage (zoom crop → cermin → filter) → preview (CALayer, diperkecil 640px) **dan** hasil rekaman,
+  jadi yang kelihatan = yang kesimpan. Foto: JPEG dari frame terakhir. Video: `AVAssetWriter` H.264 +
+  AAC (mikrofon ditambahin ke sesi cuma kalau rekam bersuara). GIF: 12 fps × 3 detik, maju+mundur, loop.
+  Timer = countdown 3 detik sebelum jepret/rekam/GIF. Ring light = area tab Mirror jadi putih terang.
+  Lagi rekam lalu notch ditutup → kamera tetap jalan, notch tertutup nampilin ● + durasi.
+  Setting kamera disimpan di UserDefaults `cam.*`.
 
 ### Pengaturan (`AppSettings`, semua di UserDefaults)
 `showNowPlaying`, `showCalendar`, `showShelf`, `showMirror`, `musicActivity`,
@@ -270,6 +277,7 @@ Buka saat login pakai `SMAppService.mainApp`.
 | App nggak muncul | Cek ikon NotchKu di menu bar; atau `pkill NotchKu && open /Applications/NotchKu.app` |
 | Musik nggak kebaca | Izinin Automation (bagian 5), pastiin Spotify/Music lagi jalan |
 | Kamera hitam | Izinin Kamera, tutup app lain yang lagi pakai kamera |
+| Video nggak ada suara | Izinin Mikrofon (System Settings → Privacy & Security → Microphone), cek ikon 🎤 di Mirror nyala |
 | "App is damaged" di Mac lain | `xattr -dr com.apple.quarantine /Applications/NotchKu.app` |
 | Lihat log app | `log stream --predicate 'process == "NotchKu"'` |
 
