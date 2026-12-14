@@ -211,20 +211,40 @@ struct ExpandedView: View {
 struct TabButton: View {
     let tab: NotchViewModel.Tab
     @EnvironmentObject var vm: NotchViewModel
+    @EnvironmentObject var settings: AppSettings
+    @State private var hover = false
+    @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
         let selected = vm.tab == tab
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) { vm.tab = tab }
+            select()
         } label: {
             Image(systemName: tab.icon)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(selected ? Color.black : Color.white.opacity(0.8))
                 .frame(width: 28, height: 22)
-                .background(Capsule().fill(selected ? Color.white : Color.white.opacity(0.1)))
+                .background(Capsule().fill(selected ? Color.white : Color.white.opacity(hover ? 0.22 : 0.1)))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            hover = inside
+            hoverTask?.cancel()
+            // Ganti tab cukup di-hover. Ada jeda dikit biar nggak ke-ganti waktu kursor cuma lewat.
+            guard inside, settings.hoverSwitchTabs, vm.tab != tab else { return }
+            hoverTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(settings.tabHoverDelay * 1_000_000_000))
+                guard !Task.isCancelled, hover else { return }
+                select()
+            }
+        }
+        .help(tab.title)
+    }
+
+    private func select() {
+        guard vm.tab != tab else { return }
+        withAnimation(.easeInOut(duration: 0.2)) { vm.tab = tab }
     }
 }
 

@@ -105,6 +105,9 @@ final class AppSettings: ObservableObject {
     @Published var showShadow: Bool { didSet { d.set(showShadow, forKey: "showShadow") } }
     @Published var showBatteryPercent: Bool { didSet { d.set(showBatteryPercent, forKey: "showBatteryPercent") } }
     @Published var haptics: Bool { didSet { d.set(haptics, forKey: "haptics") } }
+    /// Pindah tab cukup di-hover (tanpa klik)
+    @Published var hoverSwitchTabs: Bool { didSet { d.set(hoverSwitchTabs, forKey: "hoverSwitchTabs") } }
+    @Published var tabHoverDelay: Double { didSet { d.set(tabHoverDelay, forKey: "tabHoverDelay") } }
     @Published var hideIdleIsland: Bool { didSet { d.set(hideIdleIsland, forKey: "hideIdleIsland") } }
 
     // Musik & Mirror
@@ -139,6 +142,8 @@ final class AppSettings: ObservableObject {
         showShadow = bool("showShadow", true)
         showBatteryPercent = bool("showBatteryPercent", true)
         haptics = bool("haptics", false)
+        hoverSwitchTabs = bool("hoverSwitchTabs", true)
+        tabHoverDelay = double("tabHoverDelay", 0.12)
         hideIdleIsland = bool("hideIdleIsland", true)
         musicSource = MusicSource(rawValue: string("musicSource")) ?? .auto
         mirrorFlip = bool("mirrorFlip", true)
@@ -167,6 +172,8 @@ final class AppSettings: ObservableObject {
         showShadow = true
         showBatteryPercent = true
         haptics = false
+        hoverSwitchTabs = true
+        tabHoverDelay = 0.12
         hideIdleIsland = true
         musicSource = .auto
         mirrorFlip = true
@@ -295,6 +302,17 @@ struct SettingsView: View {
                         Text(String(format: "%.2f s", s.collapseDelay))
                             .monospacedDigit()
                             .frame(width: 52, alignment: .trailing)
+                    }
+                }
+                Toggle("Pindah tab cukup di-hover", isOn: $s.hoverSwitchTabs)
+                if s.hoverSwitchTabs {
+                    LabeledContent("Jeda hover tab") {
+                        HStack {
+                            Slider(value: $s.tabHoverDelay, in: 0...0.5, step: 0.02)
+                            Text(String(format: "%.2f s", s.tabHoverDelay))
+                                .monospacedDigit()
+                                .frame(width: 52, alignment: .trailing)
+                        }
                     }
                 }
                 Toggle("Getaran trackpad waktu melebar", isOn: $s.haptics)

@@ -25,6 +25,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | ⚡ Aksi cepat | Klik kanan file Shelf: copy path, ZIP, ubah gambar ke JPG/PNG |
 | 🧹 Auto-clear | File di Shelf hilang sendiri setelah 1–24 jam (opsional) |
 | 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume Spotify/Music |
+| 🖱️ Tab hover | Pindah tab cukup di-hover (jeda 0,12 dtk biar nggak ke-ganti waktu kursor lewat), bisa dimatiin di Pengaturan |
 | ✅ Reminder | Agenda di Home (acara kalender + reminder digabung, urut waktu, bisa dicentang) dan/atau tab Reminder sendiri (lengkap + tambah reminder). Sinkron sama iPhone lewat iCloud |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
 | ⚙️ Pengaturan | Jendela settings (menu bar → Pengaturan… / ⌘, atau tombol ⚙️ di notch) |

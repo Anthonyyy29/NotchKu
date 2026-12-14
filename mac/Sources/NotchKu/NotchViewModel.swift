@@ -15,6 +15,16 @@ final class NotchViewModel: ObservableObject {
             case .mirror: return "camera.fill"
             }
         }
+
+        var title: String {
+            switch self {
+            case .home: return "Home"
+            case .shelf: return "Shelf"
+            case .clipboard: return "Clipboard"
+            case .reminders: return "Reminder"
+            case .mirror: return "Mirror"
+            }
+        }
     }
 
     enum Activity: Equatable {
