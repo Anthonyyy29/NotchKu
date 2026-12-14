@@ -180,6 +180,39 @@ final class ClipboardManager: ObservableObject {
         items.removeAll { !$0.pinned }
     }
 
+    /// Buat drag & drop dari kartu clipboard ke app lain.
+    /// - Teks: dikirim sebagai teks biasa (bisa di-drop ke chat, dokumen, kolom isian, dll.)
+    /// - Gambar: ditulis dulu jadi file PNG sementara, jadi bisa di-drop ke Finder, chat, email, dll.
+    func dragProvider(for item: Item) -> NSItemProvider {
+        switch item.kind {
+        case .text:
+            return NSItemProvider(object: item.text as NSString)
+        case .image:
+            guard let url = Self.tempImageFile(for: item) else { return NSItemProvider() }
+            let provider = NSItemProvider(contentsOf: url) ?? NSItemProvider()
+            provider.suggestedName = url.deletingPathExtension().lastPathComponent
+            return provider
+        }
+    }
+
+    private static func tempImageFile(for item: Item) -> URL? {
+        guard let data = item.imageData else { return nil }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("NotchKu-Clipboard", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("Gambar clipboard \(item.id.uuidString.prefix(6)).png")
+        if fm.fileExists(atPath: url.path) { return url }
+        // TIFF diubah ke PNG biar lebih banyak app yang mau nerima
+        let png: Data?
+        if item.imageType == .png {
+            png = data
+        } else {
+            png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        }
+        guard let png, (try? png.write(to: url)) != nil else { return nil }
+        return url
+    }
+
     static func thumbnail(from data: Data, maxPixels: CGFloat) -> NSImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -450,7 +483,7 @@ struct ClipboardView: View {
     private var hintText: String {
         let combo = HotKey.Combo(rawValue: settings.clipboardHotkey) ?? .off
         let shortcut = combo == .off ? "" : " · buka cepat pakai \(combo.label)"
-        return "Klik kanan item buat pin\(shortcut)"
+        return "Klik = copy · geser = drag · klik kanan = pin\(shortcut)"
     }
 }
 
@@ -518,6 +551,7 @@ struct ClipCard: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { clip.copy(item) }
+        .onDrag { clip.dragProvider(for: item) }
         .contextMenu {
             Button("Copy") { clip.copy(item) }
             Button(item.pinned ? "Lepas pin" : "Pin") { clip.togglePin(item) }
@@ -525,7 +559,9 @@ struct ClipCard: View {
             Button("Hapus") { clip.remove(item) }
         }
         .animation(.easeOut(duration: 0.15), value: copied)
-        .help(item.kind == .text ? String(item.text.prefix(400)) : "Gambar — klik buat copy")
+        .help(item.kind == .text
+              ? String(item.text.prefix(400)) + "\n\nKlik = copy · Geser = drag ke app lain"
+              : "Gambar — klik buat copy, geser buat drag ke app lain")
     }
 
     @ViewBuilder
