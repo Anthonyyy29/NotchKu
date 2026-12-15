@@ -174,9 +174,7 @@ struct MirrorView: View {
             .help(String(format: "Zoom %.1fx", camera.zoom))
 
             HStack(spacing: 5) {
-                ToolToggle(on: camera.timerEnabled, icon: "timer", ink: ink, help: "Timer 3 detik") {
-                    camera.timerEnabled.toggle()
-                }
+                TimerButton(ink: ink)
                 ToolToggle(on: camera.ringLight, icon: "lightbulb.fill", ink: ink, help: "Ring light") {
                     camera.ringLight.toggle()
                 }
@@ -280,6 +278,42 @@ struct ShutterButton: View {
 }
 
 // MARK: - Komponen kecil
+
+/// Tombol timer: klik buat ganti Mati → 3 → 5 → 10 detik, klik kanan buat pilih langsung
+struct TimerButton: View {
+    @EnvironmentObject var camera: CameraManager
+    let ink: Color
+
+    var body: some View {
+        let on = camera.timerSeconds > 0
+        Button { camera.cycleTimer() } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "timer")
+                    .font(.system(size: 11, weight: .semibold))
+                if on {
+                    Text("\(camera.timerSeconds)")
+                        .font(.system(size: 10, weight: .heavy))
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(on ? (ink == .white ? Color.black : Color.white) : ink.opacity(0.8))
+            .padding(.horizontal, on ? 6 : 0)
+            .frame(minWidth: 28)
+            .frame(height: 22)
+            .background(Capsule().fill(on ? ink : ink.opacity(0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.15), value: camera.timerSeconds)
+        .contextMenu {
+            ForEach(CameraManager.timerOptions, id: \.self) { s in
+                Button(s == 0 ? "Timer mati" : "\(s) detik") { camera.timerSeconds = s }
+            }
+        }
+        .help(on ? "Timer \(camera.timerSeconds) detik — klik buat ganti" : "Timer mati — klik buat nyalain")
+        .disabled(camera.busy || camera.isRecording)
+    }
+}
 
 struct ToolToggle: View {
     let on: Bool

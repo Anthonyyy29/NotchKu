@@ -60,7 +60,9 @@ final class CameraManager: NSObject, ObservableObject {
         didSet { defaults.set(zoom, forKey: "cam.zoom"); updateRender() }
     }
     @Published var mirrored = true { didSet { updateRender() } }
-    @Published var timerEnabled = false { didSet { defaults.set(timerEnabled, forKey: "cam.timer") } }
+    /// Timer sebelum jepret/rekam: 0 = mati, atau 3 / 5 / 10 detik
+    @Published var timerSeconds = 0 { didSet { defaults.set(timerSeconds, forKey: "cam.timerSeconds") } }
+    static let timerOptions = [0, 3, 5, 10]
     @Published var recordAudio = true { didSet { defaults.set(recordAudio, forKey: "cam.audio") } }
     @Published var ringLight = false { didSet { defaults.set(ringLight, forKey: "cam.ringLight") } }
 
@@ -123,7 +125,11 @@ final class CameraManager: NSObject, ObservableObject {
         mode = Mode(rawValue: d.string(forKey: "cam.mode") ?? "") ?? .photo
         filter = Filter(rawValue: d.string(forKey: "cam.filter") ?? "") ?? .none
         zoom = min(max(d.object(forKey: "cam.zoom") as? Double ?? 1, 1), 3)
-        timerEnabled = d.bool(forKey: "cam.timer")
+        if let saved = d.object(forKey: "cam.timerSeconds") as? Int, Self.timerOptions.contains(saved) {
+            timerSeconds = saved
+        } else {
+            timerSeconds = d.bool(forKey: "cam.timer") ? 3 : 0 // dari versi lama (nyala/mati)
+        }
         recordAudio = d.object(forKey: "cam.audio") as? Bool ?? true
         ringLight = d.bool(forKey: "cam.ringLight")
         updateRender()
@@ -258,14 +264,22 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
-    /// Timer 3 detik (kalau dinyalain), angka gede di layar
+    /// Klik tombol timer: Mati → 3 → 5 → 10 → Mati
+    func cycleTimer() {
+        let options = Self.timerOptions
+        let i = options.firstIndex(of: timerSeconds) ?? 0
+        timerSeconds = options[(i + 1) % options.count]
+    }
+
+    /// Hitung mundur sesuai timer (kalau nyala), angka gede di layar
     private func withCountdown(_ action: @escaping () -> Void) {
-        guard timerEnabled else {
+        let seconds = timerSeconds
+        guard seconds > 0 else {
             action()
             return
         }
         busy = true
-        countdown = 3
+        countdown = seconds
         func tick(_ n: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self else { return }
@@ -279,7 +293,7 @@ final class CameraManager: NSObject, ObservableObject {
                 }
             }
         }
-        tick(3)
+        tick(seconds)
     }
 
     // MARK: Foto

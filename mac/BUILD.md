@@ -14,7 +14,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 |---|---|
 | 🏠 Home | Now Playing (Spotify / Apple Music) + kontrol, jam, tanggal, acara kalender hari ini |
 | 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
-| 🪞 Mirror | Ngaca pakai kamera depan + **foto, video (bisa pakai suara), GIF boomerang 3 detik**, timer 3 detik, ring light, filter (Hitam Putih/Hangat/Dingin/Vintage), zoom 1–3x. Hasil ke ~/Pictures/NotchKu + otomatis masuk Shelf |
+| 🪞 Mirror | Ngaca pakai kamera depan + **foto, video (bisa pakai suara), GIF boomerang 3 detik**, timer 3/5/10 detik, ring light, filter (Hitam Putih/Hangat/Dingin/Vintage), zoom 1–3x. Hasil ke ~/Pictures/NotchKu + otomatis masuk Shelf |
 | 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
 | 📋 Clipboard | Tab riwayat teks/gambar yang di-copy (jumlahnya diatur 5–50 di Pengaturan), klik buat copy ulang |
 | 📸 Screenshot → Shelf | Screenshot baru otomatis masuk Shelf + live activity sebentar |
@@ -255,7 +255,7 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   CoreImage (zoom crop → cermin → filter) → preview (CALayer, diperkecil 640px) **dan** hasil rekaman,
   jadi yang kelihatan = yang kesimpan. Foto: JPEG dari frame terakhir. Video: `AVAssetWriter` H.264 +
   AAC (mikrofon ditambahin ke sesi cuma kalau rekam bersuara). GIF: 12 fps × 3 detik, maju+mundur, loop.
-  Timer = countdown 3 detik sebelum jepret/rekam/GIF. Ring light = area tab Mirror jadi putih terang.
+  Timer = countdown 3/5/10 detik (klik tombol ⏱ buat ganti, klik kanan buat pilih) sebelum jepret/rekam/GIF. Ring light = area tab Mirror jadi putih terang.
   Lagi rekam lalu notch ditutup → kamera tetap jalan, notch tertutup nampilin ● + durasi.
   Setting kamera disimpan di UserDefaults `cam.*`.
 
