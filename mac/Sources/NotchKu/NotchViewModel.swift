@@ -205,10 +205,32 @@ final class NotchViewModel: ObservableObject {
         !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none
     }
 
-    /// Tampilin lirik berjalan di bawah notch?
-    var showLyricsTicker: Bool {
-        settings.showLyrics && settings.showNowPlaying && !isExpanded
-            && nowPlaying.isPlaying && lyrics.state == .synced
+    /// Lebar area lirik di kiri notch
+    static let lyricsIslandWidth: CGFloat = 260
+
+    /// Lirik lagu yang lagi main udah ketemu & fiturnya nyala
+    var lyricsReady: Bool {
+        settings.showLyrics && settings.showNowPlaying && lyrics.state == .synced
+    }
+
+    /// Lirik tampil di dalam pulau, di kiri notch (waktu notch nutup & musik main)
+    var showLyricsInIsland: Bool {
+        !isExpanded && activity == .music && lyricsReady
+    }
+
+    /// Seberapa jauh pulau melebar ke kiri & kanan dari notch waktu nutup
+    var closedInsets: (left: CGFloat, right: CGFloat) {
+        switch activity {
+        case .none: return (0, 0)
+        case .music where lyricsReady: return (Self.lyricsIslandWidth, 42)
+        default: return (42, 42)
+        }
+    }
+
+    /// Pulau yang melebar nggak simetris (lirik di kiri) → titik tengahnya geser
+    var closedOffsetX: CGFloat {
+        let i = closedInsets
+        return (i.right - i.left) / 2
     }
 
     private func updateLyrics() {
@@ -220,8 +242,8 @@ final class NotchViewModel: ObservableObject {
     }
 
     var closedBodySize: CGSize {
-        let extra: CGFloat = activity == .none ? 0 : 84
-        return CGSize(width: notchSize.width + extra, height: notchSize.height)
+        let i = closedInsets
+        return CGSize(width: notchSize.width + i.left + i.right, height: notchSize.height)
     }
 
     /// Isi notch (tab, musik, dll). Dipisah dari `isExpanded` biar animasinya bertahap:

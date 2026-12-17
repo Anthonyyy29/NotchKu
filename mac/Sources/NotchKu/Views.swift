@@ -28,6 +28,7 @@ struct NotchRootView: View {
                                    x: 0, y: shadowOn ? 6 : 0)
                 }
                 .opacity(vm.hideIdleIsland ? 0 : 1)
+                .offset(x: vm.isExpanded ? 0 : vm.closedOffsetX)
 
             ZStack(alignment: .top) {
                 // Isi expanded: ukurannya DIKUNCI di ukuran penuh (nggak reflow tiap frame),
@@ -56,15 +57,9 @@ struct NotchRootView: View {
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(NotchShape(topRadius: 0, bottomRadius: bottom))
-
-            // Lirik berjalan, nongol di bawah notch waktu notch nutup & lagu lagi main
-            if vm.showLyricsTicker {
-                LyricsTicker()
-                    .padding(.top, vm.closedBodySize.height + 6)
-                    .transition(.opacity.combined(with: .offset(y: -6)))
-            }
+            .offset(x: vm.isExpanded ? 0 : vm.closedOffsetX)
         }
-        .animation(.easeInOut(duration: 0.25), value: vm.showLyricsTicker)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: vm.closedOffsetX)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(.white)
@@ -120,7 +115,17 @@ struct ClosedActivityView: View {
                     .monospacedDigit()
                     .foregroundStyle(.green)
             case .music:
-                ArtworkView(image: np.artwork, size: 20, corner: 5)
+                if vm.showLyricsInIsland {
+                    // Lirik di kiri notch: cover kecil + baris lirik yang lagi dinyanyiin
+                    HStack(spacing: 8) {
+                        ArtworkView(image: np.artwork, size: 20, corner: 5)
+                        LyricsLine()
+                    }
+                    .frame(width: vm.closedInsets.left - 18, alignment: .leading)
+                    .transition(.opacity)
+                } else {
+                    ArtworkView(image: np.artwork, size: 20, corner: 5)
+                }
                 Spacer(minLength: 0)
                 EqualizerView(playing: np.isPlaying)
             case .file:

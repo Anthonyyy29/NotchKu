@@ -221,7 +221,8 @@ final class NotchController {
         let size = vm.isExpanded ? vm.expandedSize : vm.closedBodySize
         let padX: CGFloat = vm.isExpanded ? 12 : 10
         let padY: CGFloat = vm.isExpanded ? 12 : 6
-        let hit = NSRect(x: f.midX - size.width / 2 - padX,
+        let centerX = f.midX + (vm.isExpanded ? 0 : vm.closedOffsetX)
+        let hit = NSRect(x: centerX - size.width / 2 - padX,
                          y: f.maxY - size.height - padY,
                          width: size.width + padX * 2,
                          height: size.height + padY + 2)

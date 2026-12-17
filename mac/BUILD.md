@@ -25,7 +25,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | ⚡ Aksi cepat | Klik kanan file Shelf: copy path, ZIP, ubah gambar ke JPG/PNG |
 | 🧹 Auto-clear | File di Shelf hilang sendiri setelah 1–24 jam (opsional) |
 | 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume Spotify/Music, klik cover/judul = buka lagu di Spotify/Music |
-| 🎤 Lirik | Lirik berjalan di bawah notch (satu baris, ngikutin lagu) waktu notch nutup — sumber LRCLIB |
+| 🎤 Lirik | Lirik berjalan di dalam pulau, kiri notch (satu baris, ngikutin lagu) waktu notch nutup — sumber LRCLIB |
 | 🖱️ Tab hover | Pindah tab cukup di-hover (jeda 0,12 dtk biar nggak ke-ganti waktu kursor lewat), bisa dimatiin di Pengaturan |
 | ✅ Reminder | Agenda di Home (acara kalender + reminder digabung, urut waktu, bisa dicentang) dan/atau tab Reminder sendiri (lengkap + tambah reminder). Sinkron sama iPhone lewat iCloud |
 | 🎵 Live activity | Musik main → cover album + equalizer di samping notch waktu notch nutup |
@@ -255,8 +255,9 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   (`https://lrclib.net/api/search`, judul dibersihin dari "- Remastered", "(feat. …)", dll.), dipilih hasil
   yang punya `syncedLyrics` & durasinya paling deket (maks selisih 8 dtk). Format LRC di-parse jadi
   (detik, teks), baris aktif dicari pakai posisi lagu + 0,25 dtk. Cache per lagu di memori.
-  Tampil sebagai kapsul di bawah notch kalau: setting `showLyrics` nyala, lagu main, notch nutup, lirik
-  ketemu. Lirik komunitas, bukan berlisensi — aman buat dipakai sendiri, abu-abu kalau app disebar luas.
+  Tampil di dalam pulau di kiri notch kalau: setting `showLyrics` nyala, lagu main, notch nutup, lirik
+  ketemu. Pulau melebar nggak simetris (`closedInsets`: kiri 260, kanan 42) → pulau & area hover digeser
+  `closedOffsetX`. Lirik komunitas, bukan berlisensi — aman buat dipakai sendiri, abu-abu kalau app disebar luas.
 - **Seek & volume:** AppleScript `set player position to N` / `set sound volume to N`.
 - **Thumbnail Shelf:** `QLThumbnailGenerator` (QuickLook) + cache.
 - **Mirror (`Camera.swift`, `MirrorView.swift`):** `AVCaptureVideoDataOutput` 720p → tiap frame diolah

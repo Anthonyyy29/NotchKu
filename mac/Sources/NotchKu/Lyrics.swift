@@ -155,35 +155,32 @@ final class LyricsManager: ObservableObject {
     }
 }
 
-// MARK: - Tampilan: satu baris lirik di bawah notch
+// MARK: - Tampilan: satu baris lirik di dalam pulau (kiri notch)
 
-struct LyricsTicker: View {
+struct LyricsLine: View {
     @EnvironmentObject var lyrics: LyricsManager
     @EnvironmentObject var np: NowPlayingManager
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
             let i = lyrics.index(at: np.currentPosition(at: ctx.date))
-            let text = i.map { lyrics.lines[$0].text } ?? ""
-            let shown = text.isEmpty ? "♪" : text
+            let text = i.flatMap { $0 < lyrics.lines.count ? lyrics.lines[$0].text : nil } ?? ""
 
-            ZStack {
-                Text(shown)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+            ZStack(alignment: .leading) {
+                Text(text.isEmpty ? "♪" : text)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.black.opacity(0.82)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                    .frame(maxWidth: 420)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .id(i ?? -1)
                     .transition(.asymmetric(
                         insertion: .move(edge: .bottom).combined(with: .opacity),
                         removal: .move(edge: .top).combined(with: .opacity)
                     ))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: i)
         }
         .allowsHitTesting(false)

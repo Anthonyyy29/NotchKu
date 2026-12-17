@@ -326,7 +326,7 @@ struct SettingsView: View {
                 Picker("Sumber musik", selection: $s.musicSource) {
                     ForEach(AppSettings.MusicSource.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Lirik berjalan di bawah notch", isOn: $s.showLyrics)
+                Toggle("Lirik berjalan di samping notch", isOn: $s.showLyrics)
             } header: {
                 Text("Musik")
             } footer: {
