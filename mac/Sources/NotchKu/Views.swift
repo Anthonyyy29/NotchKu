@@ -60,6 +60,7 @@ struct NotchRootView: View {
             .offset(x: vm.isExpanded ? 0 : vm.closedOffsetX)
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: vm.closedOffsetX)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: vm.closedBodySize.width)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(.white)
@@ -103,6 +104,16 @@ struct ClosedActivityView: View {
     @EnvironmentObject var battery: BatteryManager
 
     var body: some View {
+        if vm.showLyricsInIsland {
+            LyricsIsland()
+                .transition(.opacity)
+        } else {
+            activityRow
+                .transition(.opacity)
+        }
+    }
+
+    private var activityRow: some View {
         HStack(spacing: 0) {
             switch vm.activity {
             case .charging:
@@ -115,17 +126,7 @@ struct ClosedActivityView: View {
                     .monospacedDigit()
                     .foregroundStyle(.green)
             case .music:
-                if vm.showLyricsInIsland {
-                    // Lirik di kiri notch: cover kecil + baris lirik yang lagi dinyanyiin
-                    HStack(spacing: 8) {
-                        ArtworkView(image: np.artwork, size: 20, corner: 5)
-                        LyricsLine()
-                    }
-                    .frame(width: vm.closedInsets.left - 18, alignment: .leading)
-                    .transition(.opacity)
-                } else {
-                    ArtworkView(image: np.artwork, size: 20, corner: 5)
-                }
+                ArtworkView(image: np.artwork, size: 20, corner: 5)
                 Spacer(minLength: 0)
                 EqualizerView(playing: np.isPlaying)
             case .file:

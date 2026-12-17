@@ -103,6 +103,20 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
+        // Tiap baris lirik ganti → lebar pulau ikut berubah
+        Publishers.CombineLatest(lyrics.$leftText, lyrics.$rightText)
+            .removeDuplicates { $0 == $1 }
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        lyrics.positionProvider = { [weak self] in
+            self?.nowPlaying.currentPosition(at: Date()) ?? 0
+        }
+
+        settings.$lyricsLayout
+            .sink { [weak self] layout in self?.lyrics.splitLayout = (layout != "left") }
+            .store(in: &cancellables)
+
         camera.$isRecording
             .removeDuplicates()
             .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -205,9 +219,6 @@ final class NotchViewModel: ObservableObject {
         !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none
     }
 
-    /// Lebar area lirik di kiri notch
-    static let lyricsIslandWidth: CGFloat = 260
-
     /// Lirik lagu yang lagi main udah ketemu & fiturnya nyala
     var lyricsReady: Bool {
         settings.showLyrics && settings.showNowPlaying && lyrics.state == .synced
@@ -222,7 +233,7 @@ final class NotchViewModel: ObservableObject {
     var closedInsets: (left: CGFloat, right: CGFloat) {
         switch activity {
         case .none: return (0, 0)
-        case .music where lyricsReady: return (Self.lyricsIslandWidth, 42)
+        case .music where lyricsReady: return lyrics.islandInsets
         default: return (42, 42)
         }
     }

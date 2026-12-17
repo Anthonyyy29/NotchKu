@@ -114,6 +114,8 @@ final class AppSettings: ObservableObject {
     @Published var musicSource: MusicSource { didSet { d.set(musicSource.rawValue, forKey: "musicSource") } }
     /// Lirik berjalan di bawah notch (dari LRCLIB)
     @Published var showLyrics: Bool { didSet { d.set(showLyrics, forKey: "showLyrics") } }
+    /// "split" = dibelah kiri + kanan notch, "left" = kiri aja
+    @Published var lyricsLayout: String { didSet { d.set(lyricsLayout, forKey: "lyricsLayout") } }
     @Published var mirrorFlip: Bool { didSet { d.set(mirrorFlip, forKey: "mirrorFlip") } }
 
     init() {
@@ -149,6 +151,7 @@ final class AppSettings: ObservableObject {
         hideIdleIsland = bool("hideIdleIsland", true)
         musicSource = MusicSource(rawValue: string("musicSource")) ?? .auto
         showLyrics = bool("showLyrics", true)
+        lyricsLayout = string("lyricsLayout").isEmpty ? "split" : string("lyricsLayout")
         mirrorFlip = bool("mirrorFlip", true)
     }
 
@@ -180,6 +183,7 @@ final class AppSettings: ObservableObject {
         hideIdleIsland = true
         musicSource = .auto
         showLyrics = true
+        lyricsLayout = "split"
         mirrorFlip = true
     }
 }
@@ -327,6 +331,11 @@ struct SettingsView: View {
                     ForEach(AppSettings.MusicSource.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Lirik berjalan di samping notch", isOn: $s.showLyrics)
+                Picker("Posisi lirik", selection: $s.lyricsLayout) {
+                    Text("Kiri + kanan notch").tag("split")
+                    Text("Kiri aja").tag("left")
+                }
+                .disabled(!s.showLyrics)
             } header: {
                 Text("Musik")
             } footer: {

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 
 // MARK: - Lirik berjalan (sumber: LRCLIB, database lirik komunitas dengan timing per baris)
 
@@ -17,6 +18,54 @@ final class LyricsManager: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var lines: [Line] = []
 
+    // Baris yang lagi dinyanyiin, udah dibelah buat kiri & kanan notch
+    @Published private(set) var currentIndex: Int?
+    @Published private(set) var leftText = ""
+    @Published private(set) var rightText = ""
+
+    /// true = dibelah kiri+kanan notch, false = semua di kiri
+    var splitLayout = true {
+        didSet { if oldValue != splitLayout { recomputeSplit() } }
+    }
+    /// Posisi lagu sekarang (detik), diisi dari NowPlayingManager
+    var positionProvider: (() -> Double)?
+
+    private var tickTimer: Timer?
+
+    // Ukuran teks & batas lebar tiap sisi pulau
+    static let fontSize: CGFloat = 11.5
+    static let nsFont = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+    static var font: Font { .system(size: fontSize, weight: .semibold) }
+    static let maxSideSplit: CGFloat = 260
+    static let maxSideLeftOnly: CGFloat = 320
+    /// ruang di luar teks: kiri = padding + cover + jarak, kanan = jarak + equalizer + padding
+    static let leftChrome: CGFloat = 12 + 20 + 8 + 12
+    static let rightChrome: CGFloat = 12 + 8 + 18 + 12
+
+    static func textWidth(_ text: String) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        let w = (text as NSString).size(withAttributes: [.font: nsFont]).width
+        return ceil(w) + 2
+    }
+
+    /// Lebar pulau di kiri & kanan notch buat baris yang sekarang (ngikutin panjang teks)
+    var islandInsets: (left: CGFloat, right: CGFloat) {
+        let maxSide = splitLayout ? Self.maxSideSplit : Self.maxSideLeftOnly
+        let left = min(maxSide, max(42, Self.leftChrome + Self.textWidth(leftText)))
+        let right = rightText.isEmpty
+            ? 42
+            : min(Self.maxSideSplit, max(42, Self.rightChrome + Self.textWidth(rightText)))
+        return (left, right)
+    }
+
+    /// Kapan baris sekarang mulai & berapa lama (buat teks jalan kalau kepanjangan)
+    var currentTiming: (start: Double, duration: Double) {
+        guard let i = currentIndex, i < lines.count else { return (0, 4) }
+        let start = lines[i].time
+        let next = i + 1 < lines.count ? lines[i + 1].time : start + 5
+        return (start, max(next - start, 1))
+    }
+
     private var currentKey = ""
     private var cache: [String: [Line]] = [:]   // [] = nggak ketemu
     private var task: Task<Void, Never>?
@@ -31,22 +80,28 @@ final class LyricsManager: ObservableObject {
         guard !title.isEmpty, !artist.isEmpty else {
             state = .idle
             lines = []
+            updateTicking()
             return
         }
         if let cached = cache[key] {
             lines = cached
             state = cached.isEmpty ? .notFound : .synced
+            currentIndex = nil
+            updateTicking()
             return
         }
 
         state = .loading
         lines = []
+        currentIndex = nil
+        updateTicking()
         task = Task { [weak self] in
             let found = await LyricsManager.fetch(title: title, artist: artist, duration: duration)
             guard let self, !Task.isCancelled, self.currentKey == key else { return }
             self.cache[key] = found
             self.lines = found
             self.state = found.isEmpty ? .notFound : .synced
+            self.updateTicking()
         }
     }
 
@@ -55,6 +110,62 @@ final class LyricsManager: ObservableObject {
         currentKey = ""
         lines = []
         state = .idle
+        updateTicking()
+    }
+
+    // MARK: Ikutin lagu (cek baris aktif 7x per detik, cuma kalau ada lirik)
+
+    private func updateTicking() {
+        if state == .synced, tickTimer == nil {
+            tickTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            tick()
+        } else if state != .synced {
+            tickTimer?.invalidate()
+            tickTimer = nil
+            if currentIndex != nil { currentIndex = nil }
+            recomputeSplit()
+        }
+    }
+
+    private func tick() {
+        guard let position = positionProvider?() else { return }
+        let i = index(at: position)
+        if i != currentIndex {
+            currentIndex = i
+            recomputeSplit()
+        }
+    }
+
+    private func recomputeSplit() {
+        let text: String
+        if let i = currentIndex, i < lines.count, !lines[i].text.isEmpty {
+            text = lines[i].text
+        } else {
+            text = "♪"
+        }
+        let parts = splitLayout ? Self.split(text) : (text, "")
+        if leftText != parts.0 { leftText = parts.0 }
+        if rightText != parts.1 { rightText = parts.1 }
+    }
+
+    /// Belah di spasi yang bikin kiri & kanan paling seimbang lebarnya
+    static func split(_ text: String) -> (String, String) {
+        let words = text.split(separator: " ").map(String.init)
+        guard words.count >= 2 else { return (text, "") }
+        var best = (text, "")
+        var bestDiff = CGFloat.greatestFiniteMagnitude
+        for k in 1..<words.count {
+            let l = words[..<k].joined(separator: " ")
+            let r = words[k...].joined(separator: " ")
+            let diff = abs((textWidth(l) + leftChrome) - (textWidth(r) + rightChrome))
+            if diff < bestDiff {
+                bestDiff = diff
+                best = (l, r)
+            }
+        }
+        return best
     }
 
     /// Baris yang lagi dinyanyiin di detik `position` (nil = belum mulai)
@@ -155,34 +266,120 @@ final class LyricsManager: ObservableObject {
     }
 }
 
-// MARK: - Tampilan: satu baris lirik di dalam pulau (kiri notch)
+// MARK: - Tampilan: lirik di dalam pulau (dibelah kiri & kanan notch)
 
-struct LyricsLine: View {
+/// Isi pulau waktu ada lirik:  [cover] separuh kiri ║ notch ║ separuh kanan [equalizer]
+struct LyricsIsland: View {
     @EnvironmentObject var lyrics: LyricsManager
+    @EnvironmentObject var np: NowPlayingManager
+    @EnvironmentObject var vm: NotchViewModel
+
+    var body: some View {
+        let insets = vm.closedInsets
+        let timing = lyrics.currentTiming
+        let id = lyrics.currentIndex ?? -1
+
+        HStack(spacing: 0) {
+            // Kiri notch: teks rata kanan, biar nyambung ke sisi kanan "lewat belakang" notch
+            HStack(spacing: 8) {
+                ArtworkView(image: np.artwork, size: 20, corner: 5)
+                LineSwap(id: id) {
+                    MarqueeText(text: lyrics.leftText,
+                                alignment: lyrics.rightText.isEmpty ? .leading : .trailing,
+                                start: timing.start, duration: timing.duration, phase: .first)
+                }
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 12)
+            .frame(width: insets.left)
+
+            Color.clear.frame(width: vm.notchSize.width)
+
+            // Kanan notch: lanjutan lirik + equalizer
+            HStack(spacing: 8) {
+                if !lyrics.rightText.isEmpty {
+                    LineSwap(id: id) {
+                        MarqueeText(text: lyrics.rightText, alignment: .leading,
+                                    start: timing.start, duration: timing.duration, phase: .second)
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                }
+                EqualizerView(playing: np.isPlaying)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 12)
+            .frame(width: insets.right)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Ganti baris: yang lama geser ke atas, yang baru masuk dari bawah
+private struct LineSwap<Content: View>: View {
+    let id: Int
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            content()
+                .id(id)
+                .transition(.asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                    removal: .move(edge: .top).combined(with: .opacity)
+                ))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: id)
+    }
+}
+
+/// Teks satu baris. Kalau kepanjangan → jalan pelan ke kiri sampai kebaca semua
+/// sebelum baris berikutnya mulai. Sisi kiri jalan di paruh pertama, sisi kanan di paruh kedua.
+struct MarqueeText: View {
+    enum Phase { case first, second }
+
+    let text: String
+    let alignment: Alignment
+    let start: Double
+    let duration: Double
+    let phase: Phase
     @EnvironmentObject var np: NowPlayingManager
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
-            let i = lyrics.index(at: np.currentPosition(at: ctx.date))
-            let text = i.flatMap { $0 < lyrics.lines.count ? lyrics.lines[$0].text : nil } ?? ""
+        GeometryReader { geo in
+            let textW = LyricsManager.textWidth(text)
+            let avail = geo.size.width
+            let label = Text(text)
+                .font(LyricsManager.font)
+                .foregroundStyle(.white.opacity(0.92))
+                .lineLimit(1)
+                .fixedSize()
 
-            ZStack(alignment: .leading) {
-                Text(text.isEmpty ? "♪" : text)
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id(i ?? -1)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                        removal: .move(edge: .top).combined(with: .opacity)
-                    ))
+            if textW <= avail {
+                label.frame(width: avail, height: geo.size.height, alignment: alignment)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+                    let elapsed = np.currentPosition(at: ctx.date) - start
+                    let half = duration * 0.45
+                    let begin = phase == .first ? 0.4 : half
+                    let span = max(half - 0.4, 0.6)
+                    let p = min(max((elapsed - begin) / span, 0), 1)
+                    label
+                        .offset(x: -(textW - avail) * CGFloat(p))
+                        .frame(width: avail, height: geo.size.height, alignment: .leading)
+                }
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.06),
+                        .init(color: .black, location: 0.94),
+                        .init(color: .clear, location: 1),
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .clipped()
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: i)
         }
-        .allowsHitTesting(false)
+        .clipped()
     }
 }
