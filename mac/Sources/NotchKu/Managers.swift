@@ -413,6 +413,8 @@ final class ShelfStore: ObservableObject {
             .filter { !$0.path.hasPrefix("/.file/") && FileManager.default.fileExists(atPath: $0.path) }
         let now = Date().timeIntervalSince1970
         for url in items where added[url.path] == nil { added[url.path] = now }
+        // Yang paling baru masuk di depan
+        items.sort { (added[$0.path] ?? 0) > (added[$1.path] ?? 0) }
         save() // bersihin entri lama yang rusak
 
         cleanTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -430,15 +432,20 @@ final class ShelfStore: ObservableObject {
         return u.standardizedFileURL
     }
 
+    /// File baru (atau yang dimasukin lagi) selalu ditaruh paling depan
     func add(_ urls: [URL]) {
         let now = Date().timeIntervalSince1970
+        var fresh: [URL] = []
         for url in urls where url.isFileURL {
             let u = ShelfStore.normalize(url)
             guard !u.path.hasPrefix("/.file/"),
-                  FileManager.default.fileExists(atPath: u.path) else { continue }
-            if !items.contains(u) { items.append(u) }
+                  FileManager.default.fileExists(atPath: u.path),
+                  !fresh.contains(u) else { continue }
+            fresh.append(u)
             added[u.path] = now
         }
+        guard !fresh.isEmpty else { return }
+        items = fresh + items.filter { !fresh.contains($0) }
         save()
     }
 
