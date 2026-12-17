@@ -374,6 +374,7 @@ struct NowPlayingCard: View {
                     ControlButton(icon: "backward.fill", size: 14) { np.previousTrack() }
                     ControlButton(icon: np.isPlaying ? "pause.fill" : "play.fill", size: 20) { np.playPause() }
                     ControlButton(icon: "forward.fill", size: 14) { np.nextTrack() }
+                    LyricsToggleButton()
                     Spacer(minLength: 4)
                     VolumeSlider(value: np.volume) { np.setVolume($0) }
                         .frame(minWidth: 52, maxWidth: 92)

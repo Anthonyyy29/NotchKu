@@ -383,3 +383,47 @@ struct MarqueeText: View {
         .clipped()
     }
 }
+
+// MARK: - Tombol nyala/mati lirik (di baris tombol musik)
+
+struct LyricsToggleButton: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var lyrics: LyricsManager
+    @State private var hover = false
+
+    var body: some View {
+        let on = settings.showLyrics
+        Button {
+            settings.showLyrics.toggle()
+        } label: {
+            Image(systemName: on ? "quote.bubble.fill" : "quote.bubble")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(on ? Color.white : Color.white.opacity(0.55))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(on ? 0.16 : (hover ? 0.1 : 0))))
+                .overlay(alignment: .topTrailing) {
+                    // titik kecil: oranye = lirik lagu ini nggak ketemu
+                    if on && lyrics.state == .notFound {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 6, height: 6)
+                            .offset(x: -3, y: 3)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: on)
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        guard settings.showLyrics else { return "Lirik mati — klik buat nyalain" }
+        switch lyrics.state {
+        case .loading: return "Lagi nyari lirik…"
+        case .notFound: return "Lirik lagu ini nggak ketemu — klik buat matiin lirik"
+        case .synced, .idle: return "Lirik nyala — klik buat matiin"
+        }
+    }
+}
