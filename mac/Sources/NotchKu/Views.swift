@@ -56,7 +56,15 @@ struct NotchRootView: View {
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(NotchShape(topRadius: 0, bottomRadius: bottom))
+
+            // Lirik berjalan, nongol di bawah notch waktu notch nutup & lagu lagi main
+            if vm.showLyricsTicker {
+                LyricsTicker()
+                    .padding(.top, vm.closedBodySize.height + 6)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: vm.showLyricsTicker)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(.white)

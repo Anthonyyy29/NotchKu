@@ -112,6 +112,8 @@ final class AppSettings: ObservableObject {
 
     // Musik & Mirror
     @Published var musicSource: MusicSource { didSet { d.set(musicSource.rawValue, forKey: "musicSource") } }
+    /// Lirik berjalan di bawah notch (dari LRCLIB)
+    @Published var showLyrics: Bool { didSet { d.set(showLyrics, forKey: "showLyrics") } }
     @Published var mirrorFlip: Bool { didSet { d.set(mirrorFlip, forKey: "mirrorFlip") } }
 
     init() {
@@ -146,6 +148,7 @@ final class AppSettings: ObservableObject {
         tabHoverDelay = double("tabHoverDelay", 0.12)
         hideIdleIsland = bool("hideIdleIsland", true)
         musicSource = MusicSource(rawValue: string("musicSource")) ?? .auto
+        showLyrics = bool("showLyrics", true)
         mirrorFlip = bool("mirrorFlip", true)
     }
 
@@ -176,6 +179,7 @@ final class AppSettings: ObservableObject {
         tabHoverDelay = 0.12
         hideIdleIsland = true
         musicSource = .auto
+        showLyrics = true
         mirrorFlip = true
     }
 }
@@ -318,12 +322,18 @@ struct SettingsView: View {
                 Toggle("Getaran trackpad waktu melebar", isOn: $s.haptics)
             }
 
-            Section("Musik") {
+            Section {
                 Picker("Sumber musik", selection: $s.musicSource) {
                     ForEach(AppSettings.MusicSource.allCases) { Text($0.label).tag($0) }
                 }
-                .disabled(!s.showNowPlaying)
+                Toggle("Lirik berjalan di bawah notch", isOn: $s.showLyrics)
+            } header: {
+                Text("Musik")
+            } footer: {
+                Text("Lirik diambil dari LRCLIB (database lirik komunitas), bukan dari Spotify. Nggak semua lagu ada, dan cuma lirik yang punya timing per baris yang ditampilin.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
+            .disabled(!s.showNowPlaying)
 
             Section("Mirror") {
                 Toggle("Balik gambar kayak cermin", isOn: $s.mirrorFlip)

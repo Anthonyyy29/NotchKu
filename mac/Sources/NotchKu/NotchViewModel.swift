@@ -58,6 +58,7 @@ final class NotchViewModel: ObservableObject {
 
     let settings: AppSettings
     let nowPlaying: NowPlayingManager
+    let lyrics: LyricsManager
     let battery: BatteryManager
     let calendar: CalendarManager
     let reminders: RemindersManager
@@ -76,6 +77,7 @@ final class NotchViewModel: ObservableObject {
     init(settings: AppSettings) {
         self.settings = settings
         nowPlaying = NowPlayingManager()
+        lyrics = LyricsManager()
         battery = BatteryManager()
         calendar = CalendarManager()
         reminders = RemindersManager()
@@ -86,6 +88,17 @@ final class NotchViewModel: ObservableObject {
         downloads = DownloadsWatcher()
 
         nowPlaying.$isPlaying
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        // Lirik: cari ulang tiap lagu ganti (ditunda dikit biar judul/artis/durasi udah lengkap)
+        Publishers.CombineLatest3(nowPlaying.$title, nowPlaying.$artist, settings.$showLyrics)
+            .debounce(for: .milliseconds(600), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.updateLyrics() }
+            .store(in: &cancellables)
+
+        lyrics.$state
             .removeDuplicates()
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
@@ -190,6 +203,20 @@ final class NotchViewModel: ObservableObject {
     /// Di layar tanpa notch, "pulau" hitam disembunyiin kalau lagi nggak ada aktivitas
     var hideIdleIsland: Bool {
         !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none
+    }
+
+    /// Tampilin lirik berjalan di bawah notch?
+    var showLyricsTicker: Bool {
+        settings.showLyrics && settings.showNowPlaying && !isExpanded
+            && nowPlaying.isPlaying && lyrics.state == .synced
+    }
+
+    private func updateLyrics() {
+        guard settings.showLyrics, settings.showNowPlaying else {
+            lyrics.clear()
+            return
+        }
+        lyrics.load(title: nowPlaying.title, artist: nowPlaying.artist, duration: nowPlaying.duration)
     }
 
     var closedBodySize: CGSize {

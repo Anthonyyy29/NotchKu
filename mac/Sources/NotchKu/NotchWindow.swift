@@ -90,6 +90,7 @@ final class NotchController {
             .environmentObject(vm)
             .environmentObject(vm.settings)
             .environmentObject(vm.nowPlaying)
+            .environmentObject(vm.lyrics)
             .environmentObject(vm.battery)
             .environmentObject(vm.calendar)
             .environmentObject(vm.reminders)
