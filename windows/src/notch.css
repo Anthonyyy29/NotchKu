@@ -249,7 +249,7 @@ img[src=""], img:not([src]) { visibility: hidden; }
 /* Volume: tombol di kiri, slider muncul nutupin baris tombol waktu di-hover */
 .vol { position: absolute; inset: 0; pointer-events: none; }
 .vol-btn { position: absolute; left: 0; top: 50%; margin-top: -13px; width: 26px; height: 26px; font-size: 14px; color: rgba(255,255,255,.6); pointer-events: auto; }
-.vol-pop { position: absolute; inset: 0; display: none; align-items: center; gap: 8px; padding: 0 4px; background: #000; font-size: 13px; color: rgba(255,255,255,.7); pointer-events: auto; }
+.vol-pop { position: absolute; inset: 0; z-index: 2; display: none; align-items: center; gap: 8px; padding: 0 4px; background: #000; font-size: 13px; color: rgba(255,255,255,.7); pointer-events: auto; }
 .vol:hover .vol-pop { display: flex; }
 .vol-pop input { flex: 1; accent-color: #fff; height: 4px; }
 .vol-pop span { width: 24px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
