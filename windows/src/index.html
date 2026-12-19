@@ -17,6 +17,10 @@
           <div class="lyric" id="actLyric"></div>
           <div class="eq" id="actEq"><i></i><i></i><i></i><i></i></div>
         </div>
+        <div class="activity act-rec">
+          <span class="rec-dot"></span>
+          <span id="actRec">0:00</span>
+        </div>
         <div class="activity act-charging">
           <svg class="ico bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
           <span id="actPercent">100%</span>
@@ -39,14 +43,18 @@
             <!-- HOME -->
             <section class="page" data-page="home">
               <div class="media" id="mediaCard">
-                <div class="art big"><svg class="ico note" viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg><img id="art" alt="" /></div>
+                <div class="art big clickable" data-open title="Buka app musiknya"><svg class="ico note" viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg><img id="art" alt="" /></div>
                 <div class="media-info">
-                  <div class="title" id="mTitle">Lagi nggak ada musik</div>
+                  <div class="title clickable" id="mTitle" data-open title="Buka app musiknya">Lagi nggak ada musik</div>
                   <div class="artist" id="mArtist">Putar sesuatu di Spotify / YouTube</div>
-                  <div class="progress"><div class="bar"><div id="mBar"></div></div>
+                  <div class="progress" id="seek"><div class="bar"><div id="mBar"></div></div>
                     <div class="times"><span id="mPos">0:00</span><span id="mLeft">-0:00</span></div>
                   </div>
                   <div class="controls" id="controls">
+                    <div class="vol" id="vol">
+                      <button class="round vol-btn" title="Volume"><svg class="ico" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+                      <div class="vol-pop"><svg class="ico" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/></svg><input type="range" id="volRange" min="0" max="100" step="1" /><span id="volText">0</span></div>
+                    </div>
                     <button class="round" data-act="prev"><svg class="ico" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
                     <button class="round big" data-act="toggle"><svg class="ico" id="playIcon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                     <button class="round" data-act="next"><svg class="ico" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
@@ -78,10 +86,39 @@
 
             <!-- MIRROR -->
             <section class="page" data-page="mirror">
-              <div class="mirror">
-                <video id="video" autoplay playsinline muted></video>
-                <div class="mirror-msg" id="mirrorMsg">Nyalain kamera…</div>
+              <div class="cam" id="cam">
+                <div class="cam-left">
+                  <button class="pill" id="camFilter" title="Filter (klik buat ganti)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2v14a7 7 0 0 1 0-14z"/></svg><span>Normal</span></button>
+                  <div class="zoom" title="Zoom"><span>1x</span><input type="range" id="camZoom" min="1" max="3" step="0.1" /><span>3x</span></div>
+                  <div class="cam-row">
+                    <button class="tool" id="camTimer" title="Timer (klik buat ganti)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 1h6v2H9zm3 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 10h-2V8h2z"/></svg><b></b></button>
+                    <button class="tool" id="camRing" title="Ring light"><svg class="ico" viewBox="0 0 24 24"><path d="M9 21h6v-1H9zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/></svg></button>
+                    <button class="tool" id="camMic" title="Rekam dengan suara"><svg class="ico" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z"/></svg></button>
+                  </div>
+                </div>
+                <div class="mirror" id="mirror">
+                  <video id="video" autoplay playsinline muted></video>
+                  <div class="vignette"></div>
+                  <div class="countdown" id="countdown"></div>
+                  <div class="rec-badge" id="recBadge"><i></i><span id="recTime">0:00</span></div>
+                  <div class="gif-bar" id="gifBar"><div></div></div>
+                  <div class="flash" id="flash"></div>
+                  <div class="mirror-msg" id="mirrorMsg">Nyalain kamera…</div>
+                </div>
+                <div class="cam-right">
+                  <div class="modes" id="camModes">
+                    <button data-mode="photo">Foto</button>
+                    <button data-mode="video">Video</button>
+                    <button data-mode="gif">GIF</button>
+                  </div>
+                  <button class="shutter" id="shutter" title="Ambil foto"><i></i></button>
+                </div>
               </div>
+              <!-- filter warna (dipakai tampilan kaca DAN hasil foto/video/GIF) -->
+              <svg width="0" height="0" style="position:absolute">
+                <filter id="f-warm"><feColorMatrix type="matrix" values="1.08 0 0 0 0  0 1.02 0 0 0  0 0 0.86 0 0  0 0 0 1 0"/></filter>
+                <filter id="f-cool"><feColorMatrix type="matrix" values="0.9 0 0 0 0  0 1 0 0 0  0 0 1.12 0 0  0 0 0 1 0"/></filter>
+              </svg>
             </section>
 
             <section class="page" data-page="empty">
@@ -96,6 +133,7 @@
     </div>
   </div>
   <script src="lyrics.js"></script>
+  <script src="mirror.js"></script>
   <script src="notch.js"></script>
 </body>
 </html>

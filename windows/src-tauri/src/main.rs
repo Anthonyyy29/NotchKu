@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod battery;
+mod capture;
 mod hover;
 mod media;
 mod memory;
@@ -122,6 +123,8 @@ fn main() {
             shelf::shelf_clear,
             shelf::shelf_open,
             shelf::shelf_reveal,
+            capture::save_capture,
+            capture::save_gif,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

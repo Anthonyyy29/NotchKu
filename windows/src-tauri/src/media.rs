@@ -20,9 +20,11 @@ pub struct MediaInfo {
     pub duration: f64,
     /// data URL cover. `None` = nggak berubah, `Some("")` = nggak ada cover
     pub art: Option<String>,
+    /// volume sistem 0–1 (-1 = nggak kebaca)
+    pub volume: f64,
 }
 
-/// Saluran perintah (play/pause/next/prev) ke thread media
+/// Saluran perintah ke thread media: toggle | next | prev | open | seek:<detik> | vol:<0–1>
 pub struct MediaTx(Mutex<Sender<String>>);
 
 #[tauri::command]
@@ -74,10 +76,11 @@ mod imp {
             if manager.is_none() {
                 manager = SessionManager::RequestAsync().and_then(|op| op.get()).ok();
             }
-            let info = match &manager {
+            let mut info = match &manager {
                 Some(m) => read(m, &mut art_key).unwrap_or_default(),
                 None => MediaInfo::default(),
             };
+            info.volume = super::volume::get().map(|v| v as f64).unwrap_or(-1.0);
             if !info.has_session {
                 art_key.clear();
             }
@@ -149,6 +152,7 @@ mod imp {
             position,
             duration,
             art,
+            volume: -1.0, // diisi di run()
         })
     }
 
@@ -175,7 +179,24 @@ mod imp {
     }
 
     fn control(m: &SessionManager, action: &str) -> Result<()> {
+        if let Some(v) = action.strip_prefix("vol:") {
+            if let Ok(v) = v.parse::<f32>() {
+                super::volume::set(v.clamp(0.0, 1.0))?;
+            }
+            return Ok(());
+        }
         let session = m.GetCurrentSession()?;
+        if action == "open" {
+            let title = session.TryGetMediaPropertiesAsync()?.get()?.Title()?.to_string();
+            super::window::bring_to_front(&session.SourceAppUserModelId()?.to_string(), &title);
+            return Ok(());
+        }
+        if let Some(secs) = action.strip_prefix("seek:").and_then(|s| s.parse::<f64>().ok()) {
+            // posisi di timeline Windows itu absolut (StartTime + detik), satuan 100 ns
+            let start = session.GetTimelineProperties()?.StartTime()?.Duration;
+            session.TryChangePlaybackPositionAsync(start + (secs.max(0.0) * 1e7) as i64)?.get()?;
+            return Ok(());
+        }
         let op = match action {
             "toggle" => session.TryTogglePlayPauseAsync()?,
             "next" => session.TrySkipNextAsync()?,
@@ -184,6 +205,151 @@ mod imp {
         };
         op.get()?;
         Ok(())
+    }
+}
+
+/// Volume sistem (speaker default) lewat Core Audio
+#[cfg(windows)]
+mod volume {
+    use windows::core::Result;
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+
+    fn endpoint() -> Result<IAudioEndpointVolume> {
+        unsafe {
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            en.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)
+        }
+    }
+
+    pub fn get() -> Result<f32> {
+        unsafe { endpoint()?.GetMasterVolumeLevelScalar() }
+    }
+
+    pub fn set(v: f32) -> Result<()> {
+        unsafe { endpoint()?.SetMasterVolumeLevelScalar(v, std::ptr::null()) }
+    }
+}
+
+/// AppUserModelId dari Windows Media → nama exe-nya (tanpa ".exe", huruf kecil)
+fn exe_for(aumid: &str) -> Option<String> {
+    let a = aumid.to_ascii_lowercase();
+    if let Some(stem) = a.strip_suffix(".exe") {
+        return Some(stem.rsplit(['\\', '/']).next().unwrap_or(stem).to_string());
+    }
+    [
+        ("msedge", "msedge"),
+        ("chrome", "chrome"),
+        ("308046b0af4a39cb", "firefox"),
+        ("firefox", "firefox"),
+        ("spotify", "spotify"),
+        ("brave", "brave"),
+        ("opera", "opera"),
+        ("vlc", "vlc"),
+    ]
+    .iter()
+    .find(|(key, _)| a.contains(key))
+    .map(|(_, exe)| exe.to_string())
+}
+
+/// Klik cover/judul → munculin jendela app yang lagi muter lagu
+#[cfg(windows)]
+mod window {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        SetForegroundWindow, ShowWindow, GW_OWNER, SW_RESTORE,
+    };
+
+    fn exe_of(hwnd: HWND) -> Option<String> {
+        unsafe {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut buf = [0u16; 512];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+            let _ = CloseHandle(h);
+            if !ok {
+                return None;
+            }
+            let path = String::from_utf16_lossy(&buf[..len as usize]).to_ascii_lowercase();
+            let file = path.rsplit('\\').next().unwrap_or(&path).to_string();
+            Some(file.strip_suffix(".exe").unwrap_or(&file).to_string())
+        }
+    }
+
+    struct Search {
+        exe: String,
+        title: String,
+        best: Option<HWND>,
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> BOOL {
+        let s = &mut *(lp.0 as *mut Search);
+        let owned = GetWindow(hwnd, GW_OWNER).map(|o| !o.is_invalid()).unwrap_or(false);
+        if !IsWindowVisible(hwnd).as_bool() || owned || exe_of(hwnd).as_deref() != Some(s.exe.as_str()) {
+            return true.into();
+        }
+        let mut buf = [0u16; 512];
+        let n = GetWindowTextW(hwnd, &mut buf);
+        if n <= 0 {
+            return true.into();
+        }
+        // jendela yang judulnya ada judul lagu (mis. tab YouTube yang lagi kebuka) paling diutamain
+        let text = String::from_utf16_lossy(&buf[..n as usize]).to_lowercase();
+        if !s.title.is_empty() && text.contains(&s.title) {
+            s.best = Some(hwnd);
+            return false.into();
+        }
+        if s.best.is_none() {
+            s.best = Some(hwnd);
+        }
+        true.into()
+    }
+
+    pub fn bring_to_front(aumid: &str, title: &str) {
+        let found = super::exe_for(aumid).and_then(|exe| {
+            let mut s = Search { exe, title: title.to_lowercase(), best: None };
+            unsafe {
+                let _ = EnumWindows(Some(visit), LPARAM(&mut s as *mut Search as isize));
+            }
+            s.best
+        });
+        match found {
+            Some(hwnd) => unsafe {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd);
+            },
+            // jendelanya nggak ketemu (mis. app Store di background) → buka lewat shell
+            None if !aumid.is_empty() => {
+                let _ = std::process::Command::new("explorer.exe")
+                    .arg(format!("shell:AppsFolder\\{aumid}"))
+                    .spawn();
+            }
+            None => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exe_for;
+
+    #[test]
+    fn aumid_to_exe() {
+        assert_eq!(exe_for("Spotify.exe").as_deref(), Some("spotify"));
+        assert_eq!(exe_for("C:\\Apps\\vlc.exe").as_deref(), Some("vlc"));
+        assert_eq!(exe_for("MSEdge").as_deref(), Some("msedge"));
+        assert_eq!(exe_for("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify").as_deref(), Some("spotify"));
+        assert_eq!(exe_for("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), None);
     }
 }
 

@@ -35,8 +35,9 @@ const $ = (id) => document.getElementById(id);
 const notch = $('notch');
 let lastClosedKey = '';
 let chargingTimer = null;
-let cameraStream = null;
-let cameraStopTimer = null;
+let seekDrag = null;     // detik, waktu progress bar lagi di-drag
+let volEditedAt = 0;
+let volSendTimer = null;
 
 // lirik: status = idle | loading | synced | notFound
 const lyr = { key: '', lines: [], status: 'idle', index: -1 };
@@ -58,6 +59,7 @@ function visibleTabs() {
 function activity() {
   const s = state.settings;
   if (state.chargingFlash && s.chargingActivity) return 'charging';
+  if (isRecording()) return 'recording';
   if (s.musicActivity && s.showMedia && state.media.playing) return 'music';
   return 'none';
 }
@@ -211,6 +213,12 @@ function renderMedia() {
   $('playIcon').innerHTML = m.playing ? ICONS.pause : ICONS.play;
   $('controls').classList.toggle('disabled', !m.hasSession);
   $('actEq').classList.toggle('playing', m.playing);
+  // volume sistem (jangan ditimpa waktu lagi digeser)
+  $('vol').classList.toggle('none', !(m.volume >= 0));
+  if (m.volume >= 0 && performance.now() - volEditedAt > 1500) {
+    $('volRange').value = Math.round(m.volume * 100);
+    $('volText').textContent = Math.round(m.volume * 100);
+  }
   const lb = $('lyrBtn');
   const on = !!state.settings?.showLyrics;
   lb.classList.toggle('on', on);
@@ -224,7 +232,7 @@ function renderMedia() {
 
 function renderProgress() {
   const m = state.media;
-  const pos = currentPosition();
+  const pos = seekDrag ?? currentPosition();
   $('mBar').style.width = m.duration > 0 ? `${(pos / m.duration) * 100}%` : '0%';
   $('mPos').textContent = fmt(pos);
   $('mLeft').textContent = '-' + fmt(Math.max(0, m.duration - pos));
@@ -278,39 +286,6 @@ function renderShelf() {
     </div>`).join('');
 }
 
-// ---------- kamera (mirror) ----------
-
-async function updateCamera() {
-  const s = state.settings;
-  const want = state.expanded && s.showMirror && state.tab === 'mirror';
-  $('video').classList.toggle('flip', s.mirrorFlip);
-
-  if (want) {
-    clearTimeout(cameraStopTimer);
-    if (cameraStream) return;
-    $('mirrorMsg').textContent = 'Nyalain kamera…';
-    try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
-      // kalau udah ditutup duluan sebelum kamera siap
-      if (!(state.expanded && state.tab === 'mirror')) { stopCamera(); return; }
-      $('video').srcObject = cameraStream;
-      $('mirrorMsg').textContent = '';
-    } catch (e) {
-      cameraStream = null;
-      $('mirrorMsg').textContent = 'Kamera nggak bisa dibuka. Cek izin kamera di Settings Windows → Privacy → Camera.';
-    }
-  } else if (cameraStream) {
-    clearTimeout(cameraStopTimer);
-    cameraStopTimer = setTimeout(stopCamera, 300);
-  }
-}
-
-function stopCamera() {
-  if (cameraStream) cameraStream.getTracks().forEach((t) => t.stop());
-  cameraStream = null;
-  $('video').srcObject = null;
-}
-
 // ---------- event dari Rust ----------
 
 function chooseTabOnOpen() {
@@ -351,7 +326,7 @@ listen('charging-flash', () => {
   chargingTimer = setTimeout(() => { state.chargingFlash = false; render(); }, 3500);
 });
 
-listen('shelf', (e) => { state.shelf = e.payload; state.tab = 'shelf'; renderShelf(); render(); });
+listen('shelf', (e) => { state.shelf = e.payload; renderShelf(); render(); });
 
 listen('drop-hover', (e) => {
   state.dropHover = !!e.payload;
@@ -370,6 +345,11 @@ document.addEventListener('click', (e) => {
 
   const tab = e.target.closest('.tab');
   if (tab) { state.tab = tab.dataset.tab; render(); return; }
+
+  if (e.target.closest('[data-open]')) {
+    if (state.media.hasSession) invoke('media_control', { action: 'open' });
+    return;
+  }
 
   const ctl = e.target.closest('[data-act]');
   if (ctl) {
@@ -395,6 +375,57 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#gear') || e.target.closest('#emptySettings')) invoke('open_settings');
   if (e.target.closest('#shelfClear')) invoke('shelf_clear');
 });
+
+// ---------- seek (klik / geser progress bar) ----------
+
+function seekAt(ev) {
+  const r = $('seek').getBoundingClientRect();
+  return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * state.media.duration;
+}
+
+$('seek').addEventListener('pointerdown', (ev) => {
+  if (!state.media.hasSession || !(state.media.duration > 0)) return;
+  $('seek').setPointerCapture(ev.pointerId);
+  $('seek').classList.add('dragging');
+  seekDrag = seekAt(ev);
+  renderProgress();
+});
+$('seek').addEventListener('pointermove', (ev) => {
+  if (seekDrag === null) return;
+  seekDrag = seekAt(ev);
+  renderProgress();
+});
+$('seek').addEventListener('pointerup', (ev) => {
+  if (seekDrag === null) return;
+  const secs = seekAt(ev);
+  seekDrag = null;
+  $('seek').classList.remove('dragging');
+  state.media.position = secs; // langsung pindah, nggak nunggu Windows
+  state.mediaAt = performance.now();
+  renderProgress();
+  invoke('media_control', { action: `seek:${secs.toFixed(2)}` });
+});
+
+// ---------- volume ----------
+
+function setVolume(percent) {
+  const v = Math.min(100, Math.max(0, Math.round(percent)));
+  $('volRange').value = v;
+  $('volText').textContent = v;
+  volEditedAt = performance.now();
+  // dikirim max ~8x per detik biar nggak banjir
+  if (volSendTimer) return;
+  volSendTimer = setTimeout(() => {
+    volSendTimer = null;
+    invoke('media_control', { action: `vol:${($('volRange').value / 100).toFixed(2)}` });
+  }, 120);
+}
+
+$('volRange').addEventListener('input', (e) => setVolume(e.target.value));
+$('vol').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setVolume(Number($('volRange').value) + (e.deltaY < 0 ? 4 : -4));
+}, { passive: false });
 
 document.addEventListener('dblclick', (e) => {
   const item = e.target.closest('.item');

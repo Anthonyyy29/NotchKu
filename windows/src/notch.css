@@ -237,10 +237,24 @@ img[src=""], img:not([src]) { visibility: hidden; }
 .media-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .artist { font-size: 12px; color: rgba(255,255,255,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -4px; }
+.clickable { cursor: pointer; }
+.title.clickable:hover { text-decoration: underline; text-underline-offset: 2px; }
+.progress { padding: 4px 0; margin: -4px 0; cursor: pointer; }
+.progress:hover .bar { height: 6px; margin: -1px 0; }
+.progress.dragging .bar div { transition: none; }
 .progress .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
 .progress .bar div { height: 100%; width: 0; background: #fff; border-radius: 2px; transition: width .25s linear; }
 .times { display: flex; justify-content: space-between; font-size: 9px; font-weight: 500; color: rgba(255,255,255,.5); margin-top: 3px; font-variant-numeric: tabular-nums; }
 .controls { position: relative; display: flex; justify-content: center; align-items: center; gap: 22px; }
+/* Volume: tombol di kiri, slider muncul nutupin baris tombol waktu di-hover */
+.vol { position: absolute; inset: 0; pointer-events: none; }
+.vol-btn { position: absolute; left: 0; top: 50%; margin-top: -13px; width: 26px; height: 26px; font-size: 14px; color: rgba(255,255,255,.6); pointer-events: auto; }
+.vol-pop { position: absolute; inset: 0; display: none; align-items: center; gap: 8px; padding: 0 4px; background: #000; font-size: 13px; color: rgba(255,255,255,.7); pointer-events: auto; }
+.vol:hover .vol-pop { display: flex; }
+.vol-pop input { flex: 1; accent-color: #fff; height: 4px; }
+.vol-pop span { width: 24px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
+.vol.none { display: none; }
+
 .lyr-btn { position: absolute; right: 0; width: 26px; height: 26px; font-size: 13px; color: rgba(255,255,255,.5); }
 .lyr-btn.on { color: #fff; background: rgba(255,255,255,.16); }
 .lyr-btn.missing::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #ff9f0a; }
@@ -308,9 +322,61 @@ img[src=""], img:not([src]) { visibility: hidden; }
 
 /* Mirror */
 .page[data-page="mirror"] { justify-content: center; }
-.mirror { position: relative; width: 300px; height: 100%; border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.05); }
-.mirror video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mirror video.flip { transform: scaleX(-1); }
+.cam { --ink: #fff; --ink-inv: #000; position: relative; flex: 1; display: flex; gap: 10px; border-radius: 18px; transition: background .25s, padding .25s, box-shadow .25s; }
+.cam.ring { --ink: #000; --ink-inv: #fff; background: #fff; padding: 8px; box-shadow: 0 0 22px rgba(255,255,255,.9); }
+.cam-left { width: 118px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.cam-right { width: 84px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.pill { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); align-self: flex-start; }
+.pill .ico { font-size: 12px; }
+.zoom { display: flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 600; color: color-mix(in srgb, var(--ink) 70%, transparent); }
+.zoom input { width: 70px; accent-color: var(--ink); }
+.cam-row { display: flex; gap: 5px; }
+.tool { position: relative; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: color-mix(in srgb, var(--ink) 75%, transparent); background: color-mix(in srgb, var(--ink) 10%, transparent); transition: background .15s, color .15s; }
+.tool.on { color: var(--ink-inv); background: var(--ink); }
+.tool b { position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px; font-size: 8px; line-height: 13px; background: #ff9f0a; color: #000; }
+.tool b:empty { display: none; }
+.tool:disabled { opacity: .35; cursor: default; }
+.cam:not([data-mode="video"]) #camMic { display: none; }
+.modes { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.modes button { height: 18px; border-radius: 9px; font-size: 10px; font-weight: 600; color: color-mix(in srgb, var(--ink) 80%, transparent); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.modes button.active { color: var(--ink-inv); background: var(--ink); }
+.modes.locked { opacity: .4; pointer-events: none; }
+.shutter { position: relative; width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--ink) 90%, transparent); display: grid; place-items: center; transition: transform .1s; }
+.shutter:active { transform: scale(.9); }
+.shutter i { width: 32px; height: 32px; border-radius: 50%; background: var(--ink); transition: all .2s; font-style: normal; font-size: 9px; font-weight: 800; color: var(--ink-inv); display: grid; place-items: center; }
+.cam[data-mode="video"] .shutter i { background: #ff3b30; }
+.cam.recording .shutter i { width: 16px; height: 16px; border-radius: 4px; }
+.cam[data-mode="gif"] .shutter i::after { content: "GIF"; }
+.shutter:disabled { opacity: .4; cursor: default; }
+
+.mirror { position: relative; flex: 1; min-width: 0; height: 100%; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.05); }
+.mirror video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(var(--zoom, 1)); }
+.mirror video.flip { transform: scale(var(--zoom, 1)) scaleX(-1); }
+.mirror[data-filter="mono"] video { filter: grayscale(1); }
+.mirror[data-filter="warm"] video { filter: url(#f-warm); }
+.mirror[data-filter="cool"] video { filter: url(#f-cool); }
+.mirror[data-filter="vintage"] video { filter: sepia(.6); }
+.vignette { position: absolute; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.55) 100%); }
+.mirror[data-filter="vintage"] .vignette { display: block; }
+.countdown { position: absolute; inset: 0; display: grid; place-items: center; font-size: 56px; font-weight: 800; color: #fff; text-shadow: 0 0 12px rgba(0,0,0,.6); pointer-events: none; }
+.countdown:not(:empty) { animation: pop .35s ease; }
+@keyframes pop { from { transform: scale(1.6); opacity: 0; } }
+.rec-badge { position: absolute; top: 6px; left: 6px; display: none; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,.55); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-badge i, .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; }
+/* kedip cuma waktu keliatan */
+.cam.recording .rec-badge i, .notch:not(.expanded)[data-activity="recording"] .rec-dot { animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.cam.recording .rec-badge { display: flex; }
+.gif-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 3px; display: none; }
+.gif-bar div { height: 100%; width: 0; border-radius: 2px; background: #fff; }
+.cam.gifing .gif-bar { display: block; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.flash.go { animation: flash .45s ease-out; }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* Live activity: lagi ngerekam video */
+.act-rec { justify-content: center; gap: 8px; color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.notch:not(.expanded)[data-activity="recording"] .act-rec { opacity: 1; transition: opacity .22s ease .18s; }
 .mirror-msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: rgba(255,255,255,.6); text-align: center; padding: 12px; }
 .mirror-msg:empty { display: none; }
 

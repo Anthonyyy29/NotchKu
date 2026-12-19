@@ -14,7 +14,8 @@ Windows nggak punya notch, jadi NotchKu tampil sebagai **"pulau" hitam di tengah
 |---|---|
 | 🏠 Home | Now Playing (Spotify, YouTube di browser, VLC, dll.) + kontrol, jam & tanggal |
 | 🗂️ Shelf | Drag file ke pulau buat disimpen sementara. Dobel-klik = buka, tombol folder = tampilkan di Explorer |
-| 🪞 Mirror | Ngaca pakai webcam |
+| 🪞 Mirror | Ngaca pakai webcam + **foto, video (bisa pakai suara), GIF boomerang 3 detik**, timer 3/5/10 detik, ring light, filter (Hitam Putih/Hangat/Dingin/Vintage), zoom 1–3x. Hasil ke `Pictures\NotchKu` + otomatis masuk Shelf |
+| 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume (volume sistem, hover ikon speaker / scroll), klik cover/judul = munculin app musiknya |
 | 🔋 Charging | Colok charger → ⚡ + persen baterai ~3,5 detik |
 | 🎵 Live activity | Musik main → cover + equalizer di pulau waktu nutup |
 | 🎤 Lirik | Baris lirik yang lagi dinyanyiin di pulau waktu nutup (LRCLIB). Tombol nyala/mati di kartu musik |
@@ -81,6 +82,7 @@ windows/   (di repo NotchKu)
 ├── src/                                  # tampilan (tanpa bundler, langsung dipakai)
 │   ├── index.html   notch.css   notch.js         # pulau
 │   ├── lyrics.js                                 # cari & parse lirik (LRCLIB)
+│   ├── mirror.js                                 # Mirror: kamera, foto, video, GIF
 │   └── settings.html   settings.js               # jendela pengaturan
 ├── tests/lyrics.test.js                  # tes lyrics.js: node tests/lyrics.test.js
 └── src-tauri/
@@ -94,6 +96,7 @@ windows/   (di repo NotchKu)
         ├── media.rs      # Now Playing lewat Windows Media Session (GSMTC)
         ├── battery.rs    # status baterai (GetSystemPowerStatus)
         ├── shelf.rs      # daftar file shelf (disimpen di shelf.json)
+        ├── capture.rs    # simpan foto/video/GIF Mirror ke Pictures\NotchKu (+ encode GIF, crate `gif`)
         └── settings.rs   # pengaturan (disimpen di settings.json)
 ```
 
@@ -132,7 +135,15 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
 - **Baterai:** `GetSystemPowerStatus` tiap 1,5 detik. Colok charger → event `charging-flash`.
 - **Shelf:** event drag & drop Tauri (`DragDropEvent`). Buka file: `explorer <path>`.
   Tampilkan: `explorer /select, <path>`.
-- **Mirror:** `getUserMedia` di WebView2, kamera dimatiin 300 ms setelah keluar tab/pulau nutup.
+- **Mirror (`mirror.js`):** `getUserMedia` 1280×720 di WebView2, kamera dimatiin 300 ms setelah keluar tab/pulau nutup
+  (kecuali lagi rekam / hitung mundur / bikin GIF). Kaca = CSS (zoom `scale`, cermin, filter; Hangat/Dingin = SVG `feColorMatrix`).
+  Hasil digambar ulang ke canvas dengan filter yang sama → foto JPEG, video WebM (`MediaRecorder` dari `canvas.captureStream`,
+  30 fps, mic opsional), GIF 36 frame 320 px (12 fps × 3 dtk) dikirim mentah ke Rust → di-encode boomerang (maju lalu mundur).
+  Data dikirim pakai raw IPC: `invoke('save_capture', Uint8Array, { headers })`. Pilihan mode/filter/zoom/timer disimpen di localStorage.
+  Waktu rekam & pulau nutup → live activity titik merah + durasi (biar WebView tetep nge-render).
+- **Seek / volume / buka app:** lewat channel media: `seek:<detik>` (`TryChangePlaybackPositionAsync`),
+  `vol:<0–1>` (Core Audio `IAudioEndpointVolume`, volume sistem — volume per-app belum), `open` (cari jendela exe dari
+  AppUserModelId, utamain yang judulnya ada judul lagu, terus `SetForegroundWindow`; nggak ketemu → `shell:AppsFolder\<id>`).
 - **Autostart:** plugin `tauri-plugin-autostart`.
 - **Lirik (`lyrics.js`):** `fetch` langsung dari WebView ke `https://lrclib.net/api/search` (CORS terbuka, nggak perlu kode Rust).
   Cari pakai judul (dibersihin dari " - Remastered", "(feat. …)") + artis pertama, kalau kosong cari bebas.
@@ -160,7 +171,7 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
 | Event (Rust → JS) | Isi |
 |---|---|
 | `notch-state` | `{ expanded }` |
-| `media` | `{ hasSession, title, artist, app, playing, position, duration, art }` |
+| `media` | `{ hasSession, title, artist, app, playing, position, duration, art, volume }` |
 | `battery` | `{ hasBattery, percent, charging, plugged }` |
 | `charging-flash` | — |
 | `shelf` | daftar file |
@@ -169,7 +180,8 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
 
 Command (JS → Rust): `get_settings`, `save_settings`, `set_closed_size`, `open_settings`,
 `get_autostart`, `set_autostart`, `quit_app`, `media_control`, `get_battery`,
-`shelf_list`, `shelf_remove`, `shelf_clear`, `shelf_open`, `shelf_reveal`.
+`shelf_list`, `shelf_remove`, `shelf_clear`, `shelf_open`, `shelf_reveal`, `save_capture`, `save_gif` (raw body).
+`media_control` action: `toggle` · `next` · `prev` · `open` · `seek:<detik>` · `vol:<0–1>`.
 
 ---
 
@@ -201,11 +213,12 @@ cargo check --target x86_64-pc-windows-msvc
 1. **v1.0** — Pulau + hover + klik tembus, Home (media + jam), Shelf, Mirror, charging, live activity,
    tray icon, jendela Pengaturan, autostart, installer NSIS + MSI, GitHub Actions.
 2. **v1.0.1** — Hemat RAM: argumen WebView2 + mode memori Low waktu pulau nutup.
-3. **v1.1.0** — Lirik berjalan (LRCLIB). Hemat GPU: stop render waktu pulau nggak keliatan, equalizer pakai transform, jam cuma update waktu kebuka.
+3. **v1.1.0** — Mirror lengkap (foto/video/GIF, timer, ring light, filter, zoom), seek, volume, klik cover buka app. Lirik berjalan (LRCLIB). Hemat GPU: stop render waktu pulau nggak keliatan, equalizer pakai transform, jam cuma update waktu kebuka.
 
 ## 9. Ide Lanjutan
 
 - Drag file keluar dari shelf (crate `drag`)
+- Volume per-app (ISimpleAudioVolume) biar sama kayak Mac
 - Kalender dari Google Calendar / Outlook
 - Ikon file asli dari Windows (SHGetFileInfo) / thumbnail gambar
 - Indikator volume & brightness
