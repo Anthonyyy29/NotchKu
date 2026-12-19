@@ -25,3 +25,15 @@ pub fn set_low_memory(win: &WebviewWindow, low: bool) {
 
 #[cfg(not(windows))]
 pub fn set_low_memory(_win: &WebviewWindow, _low: bool) {}
+
+/// Hemat GPU: WebView2 berhenti nge-render total waktu nggak keliatan (pulau disembunyiin & idle).
+/// JS tetep jalan (event musik/baterai tetep masuk), cuma nggak ada yang digambar.
+#[cfg(windows)]
+pub fn set_render(win: &WebviewWindow, on: bool) {
+    let _ = win.with_webview(move |wv| unsafe {
+        let _ = wv.controller().SetIsVisible(on);
+    });
+}
+
+#[cfg(not(windows))]
+pub fn set_render(_win: &WebviewWindow, _on: bool) {}

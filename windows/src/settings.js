@@ -3,7 +3,7 @@ const { listen } = window.__TAURI__.event;
 
 const DEFAULTS = {
   showMedia: true, showClock: true, showShelf: true, showMirror: true,
-  musicActivity: true, chargingActivity: true,
+  musicActivity: true, chargingActivity: true, showLyrics: true,
   notchSize: 'medium', defaultTab: 'last',
   hoverDelay: 0.1, collapseDelay: 0.3,
   showShadow: true, showBatteryPercent: true, hideIdleIsland: true, mirrorFlip: true,

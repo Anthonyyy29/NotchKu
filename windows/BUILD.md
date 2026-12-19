@@ -17,6 +17,7 @@ Windows nggak punya notch, jadi NotchKu tampil sebagai **"pulau" hitam di tengah
 | 🪞 Mirror | Ngaca pakai webcam |
 | 🔋 Charging | Colok charger → ⚡ + persen baterai ~3,5 detik |
 | 🎵 Live activity | Musik main → cover + equalizer di pulau waktu nutup |
+| 🎤 Lirik | Baris lirik yang lagi dinyanyiin di pulau waktu nutup (LRCLIB). Tombol nyala/mati di kartu musik |
 | ⚙️ Pengaturan | Klik kanan/kiri ikon NotchKu di system tray → Pengaturan…, atau tombol ⚙️ di pulau |
 
 Bedanya sama versi Mac:
@@ -79,7 +80,9 @@ windows/   (di repo NotchKu)
 ├── BUILD.md                              # dokumen ini
 ├── src/                                  # tampilan (tanpa bundler, langsung dipakai)
 │   ├── index.html   notch.css   notch.js         # pulau
+│   ├── lyrics.js                                 # cari & parse lirik (LRCLIB)
 │   └── settings.html   settings.js               # jendela pengaturan
+├── tests/lyrics.test.js                  # tes lyrics.js: node tests/lyrics.test.js
 └── src-tauri/
     ├── Cargo.toml        # dependensi Rust
     ├── tauri.conf.json   # config window, bundle installer (NSIS + MSI)
@@ -131,6 +134,10 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
   Tampilkan: `explorer /select, <path>`.
 - **Mirror:** `getUserMedia` di WebView2, kamera dimatiin 300 ms setelah keluar tab/pulau nutup.
 - **Autostart:** plugin `tauri-plugin-autostart`.
+- **Lirik (`lyrics.js`):** `fetch` langsung dari WebView ke `https://lrclib.net/api/search` (CORS terbuka, nggak perlu kode Rust).
+  Cari pakai judul (dibersihin dari " - Remastered", "(feat. …)") + artis pertama, kalau kosong cari bebas.
+  Pilih yang ber-timing & durasinya paling deket (maks beda 8 detik). Hasil di-cache per lagu; gagal konek nggak di-cache.
+  Baris aktif dicek tiap 150 ms (cuma waktu lirik tampil). Lebar pulau ngikutin panjang teks (maks 380 px, lebih dari itu teks jalan).
 
 ### Pemakaian RAM
 - Bagian Rust-nya kecil (±10–20 MB). Yang besar itu **WebView2** (mesin Edge) yang jalan sebagai
@@ -141,6 +148,13 @@ Data user disimpen di `%APPDATA%\com.zra.notchku\` (`settings.json`, `shelf.json
   2. `memory.rs`: 2 detik setelah pulau nutup → `MemoryUsageTargetLevel = Low` (WebView2 buang cache);
      balik `Normal` begitu kursor nyentuh pulau
 - Kalau mau jauh lebih ringan (±20–40 MB) harus ganti UI ke native (Win32/Direct2D/WinUI) → tulis ulang tampilan.
+
+### Pemakaian GPU (penting buat laptop tanpa GPU dedicated)
+- Pulau disembunyiin & idle 0,5 detik → `ICoreWebView2Controller::SetIsVisible(false)` (`memory.rs` → `set_render`):
+  WebView2 berhenti nge-render total. Nyala lagi begitu kursor nyentuh atas layar / ada musik / charging.
+- Equalizer dianimasiin pakai `transform: scaleY` (compositor aja, nggak gambar ulang tiap frame).
+- Jam cuma di-update waktu pulau kebuka.
+- Akselerasi GPU WebView2 **sengaja nggak dimatiin** (`--disable-gpu` malah bikin semua animasi jalan di CPU).
 
 ### Event & command (Rust ↔ JS)
 | Event (Rust → JS) | Isi |
@@ -187,6 +201,7 @@ cargo check --target x86_64-pc-windows-msvc
 1. **v1.0** — Pulau + hover + klik tembus, Home (media + jam), Shelf, Mirror, charging, live activity,
    tray icon, jendela Pengaturan, autostart, installer NSIS + MSI, GitHub Actions.
 2. **v1.0.1** — Hemat RAM: argumen WebView2 + mode memori Low waktu pulau nutup.
+3. **v1.1.0** — Lirik berjalan (LRCLIB). Hemat GPU: stop render waktu pulau nggak keliatan, equalizer pakai transform, jam cuma update waktu kebuka.
 
 ## 9. Ide Lanjutan
 

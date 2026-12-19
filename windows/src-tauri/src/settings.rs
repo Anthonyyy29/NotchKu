@@ -13,6 +13,8 @@ pub struct Settings {
     // Live activity waktu pulau nutup
     pub music_activity: bool,
     pub charging_activity: bool,
+    /// lirik berjalan (LRCLIB) waktu musik main
+    pub show_lyrics: bool,
     // Tampilan & perilaku
     pub notch_size: String,  // small | medium | large
     pub default_tab: String, // last | home | shelf | mirror
@@ -33,6 +35,7 @@ impl Default for Settings {
             show_mirror: true,
             music_activity: true,
             charging_activity: true,
+            show_lyrics: true,
             notch_size: "medium".into(),
             default_tab: "last".into(),
             hover_delay: 0.1,

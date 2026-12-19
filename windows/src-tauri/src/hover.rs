@@ -69,6 +69,7 @@ pub fn start(app: AppHandle, shared: SharedState) {
         let mut tick: u64 = 0;
         let mut idle_ticks: u32 = 0;
         let mut low_memory = false;
+        let mut render_off = false;
 
         loop {
             thread::sleep(Duration::from_millis(16));
@@ -88,18 +89,19 @@ pub fn start(app: AppHandle, shared: SharedState) {
                 continue;
             };
 
-            let (expanded, w, h, pad_x, pad_y, open_ticks, close_ticks, drop_hover) = {
+            let (expanded, w, h, pad_x, pad_y, open_ticks, close_ticks, drop_hover, closed_hidden) = {
                 let s = shared.lock().unwrap();
                 let (ew, eh) = s.settings.expanded_size();
                 let open_t = ((s.settings.hover_delay * 60.0).round() as u32).max(1);
                 let close_t = ((s.settings.collapse_delay * 60.0).round() as u32).max(1);
+                let hid = s.closed_hidden;
                 if s.expanded {
-                    (true, ew, eh, 12.0, 12.0, open_t, close_t, s.drop_hover)
-                } else if s.closed_hidden {
+                    (true, ew, eh, 12.0, 12.0, open_t, close_t, s.drop_hover, hid)
+                } else if hid {
                     // pulau disembunyiin: area hover = garis tipis di paling atas layar
-                    (false, s.closed_w, 4.0, 0.0, 0.0, open_t, close_t, s.drop_hover)
+                    (false, s.closed_w, 4.0, 0.0, 0.0, open_t, close_t, s.drop_hover, hid)
                 } else {
-                    (false, s.closed_w, s.closed_h, 10.0, 6.0, open_t, close_t, s.drop_hover)
+                    (false, s.closed_w, s.closed_h, 10.0, 6.0, open_t, close_t, s.drop_hover, hid)
                 }
             };
 
@@ -141,6 +143,14 @@ pub fn start(app: AppHandle, shared: SharedState) {
                     memory::set_low_memory(&win, true);
                     low_memory = true;
                 }
+            }
+
+            // Hemat GPU: pulau nggak keliatan (disembunyiin, nggak ada musik/charging) → stop render.
+            // Nyala lagi begitu kursor nyentuh atas layar, sebelum pulau melebar.
+            let want_render_off = !active && closed_hidden && idle_ticks >= 30;
+            if want_render_off != render_off {
+                render_off = want_render_off;
+                memory::set_render(&win, !render_off);
             }
 
             if !expanded && (drop_hover || (inside && inside_ticks >= open_ticks)) {

@@ -5,6 +5,9 @@ const { listen } = window.__TAURI__.event;
 const SIZES = { small: [560, 180], medium: [620, 196], large: [700, 220] };
 const ISLAND = { w: 200, h: 34 };   // ukuran pulau waktu nutup
 const ACTIVITY_EXTRA = 90;          // tambahan lebar waktu ada live activity
+const LYRIC_FONT = '600 11.5px "Segoe UI Variable Text", "Segoe UI", sans-serif';
+const LYRIC_CHROME = 12 + 22 + 10 + 10 + 18 + 12; // padding + cover + jarak | jarak + equalizer + padding
+const LYRIC_MAX = 380;              // lebar teks maksimal, lebih dari ini teksnya jalan (marquee)
 
 const ICONS = {
   home: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg>',
@@ -34,6 +37,12 @@ let lastClosedKey = '';
 let chargingTimer = null;
 let cameraStream = null;
 let cameraStopTimer = null;
+
+// lirik: status = idle | loading | synced | notFound
+const lyr = { key: '', lines: [], status: 'idle', index: -1 };
+const lyricCache = new Map(); // "artis|judul" → baris ([] = nggak ketemu)
+let lastLyricId = '';
+let measureCtx = null;
 
 // ---------- helper ----------
 
@@ -65,6 +74,64 @@ function currentPosition() {
   return m.duration > 0 ? Math.min(p, m.duration) : p;
 }
 
+// ---------- lirik ----------
+
+function lyricsOn() {
+  const s = state.settings;
+  return !!s && s.showLyrics && s.showMedia && s.musicActivity;
+}
+
+function textWidth(text) {
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  measureCtx.font = LYRIC_FONT;
+  return Math.ceil(measureCtx.measureText(text).width) + 2;
+}
+
+/** Dipanggil tiap info lagu / pengaturan berubah: cari lirik kalau lagunya ganti */
+function loadLyrics() {
+  const m = state.media;
+  const key = lyricsOn() && m.hasSession && m.title && m.artist ? `${m.artist}|${m.title}` : '';
+  if (key === lyr.key) return;
+  lyr.key = key;
+  lyr.lines = [];
+  lyr.index = -1;
+  const cached = key ? lyricCache.get(key) : undefined;
+  if (!key) lyr.status = 'idle';
+  else if (cached) { lyr.lines = cached; lyr.status = cached.length ? 'synced' : 'notFound'; }
+  else {
+    lyr.status = 'loading';
+    fetchLyrics(m.title, m.artist, m.duration).then((lines) => {
+      if (lines) lyricCache.set(key, lines);
+      if (lyr.key !== key) return;
+      if (!lines) { lyr.key = ''; lyr.status = 'idle'; render(); return; } // offline → dicoba lagi pas info lagu berikutnya
+      lyr.lines = lines;
+      lyr.status = lines.length ? 'synced' : 'notFound';
+      render();
+    });
+  }
+  render();
+}
+
+/** Ganti baris di pulau (cuma waktu barisnya beneran ganti) */
+function renderLyricLine(text, tw) {
+  const id = `${lyr.key}#${lyr.index}`;
+  if (id === lastLyricId) return;
+  lastLyricId = id;
+  const span = document.createElement('span');
+  span.textContent = text;
+  const over = tw - LYRIC_MAX;
+  if (over > 0) {
+    // kepanjangan → jalan pelan ke kiri sampai kebaca semua sebelum baris berikutnya
+    const start = lyr.lines[lyr.index]?.t ?? 0;
+    const next = lyr.lines[lyr.index + 1]?.t ?? start + 5;
+    span.classList.add('marquee');
+    span.style.setProperty('--dx', `${-over}px`);
+    span.style.setProperty('--dur', `${Math.max((next - start) * 0.9 - 0.4, 0.6)}s`);
+  }
+  $('actLyric').classList.toggle('scroll', over > 0);
+  $('actLyric').replaceChildren(span);
+}
+
 // ---------- render ----------
 
 function render() {
@@ -73,8 +140,19 @@ function render() {
 
   const [ew, eh] = SIZES[s.notchSize] || SIZES.medium;
   const act = activity();
-  const closedW = ISLAND.w + (act === 'none' ? 0 : ACTIVITY_EXTRA);
+  let closedW = ISLAND.w + (act === 'none' ? 0 : ACTIVITY_EXTRA);
   const hidden = !state.expanded && act === 'none' && s.hideIdleIsland;
+
+  // lirik: pulau melebar ngikutin panjang baris yang lagi dinyanyiin
+  const lyricMode = act === 'music' && lyricsOn() && lyr.status === 'synced';
+  notch.classList.toggle('lyrics', lyricMode);
+  if (lyricMode) {
+    lyr.index = lyricIndex(lyr.lines, currentPosition());
+    const text = lyr.lines[lyr.index]?.text || '♪';
+    const tw = textWidth(text);
+    closedW = Math.max(closedW, LYRIC_CHROME + Math.min(tw, LYRIC_MAX));
+    renderLyricLine(text, tw);
+  }
 
   notch.style.setProperty('--ew', ew + 'px');
   notch.style.setProperty('--eh', eh + 'px');
@@ -133,6 +211,14 @@ function renderMedia() {
   $('playIcon').innerHTML = m.playing ? ICONS.pause : ICONS.play;
   $('controls').classList.toggle('disabled', !m.hasSession);
   $('actEq').classList.toggle('playing', m.playing);
+  const lb = $('lyrBtn');
+  const on = !!state.settings?.showLyrics;
+  lb.classList.toggle('on', on);
+  lb.classList.toggle('missing', on && lyr.status === 'notFound');
+  lb.title = !on ? 'Lirik mati — klik buat nyalain'
+    : lyr.status === 'loading' ? 'Lagi nyari lirik…'
+    : lyr.status === 'notFound' ? 'Lirik lagu ini nggak ketemu — klik buat matiin lirik'
+    : 'Lirik nyala — klik buat matiin';
   renderProgress();
 }
 
@@ -153,6 +239,7 @@ function renderHomeLayout() {
 }
 
 function renderClock() {
+  if (!state.expanded) return; // nggak keliatan → nggak usah gambar ulang
   const now = new Date();
   $('cTime').textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   $('cDate').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -235,10 +322,11 @@ listen('notch-state', (e) => {
   const ex = !!e.payload.expanded;
   if (ex && !state.expanded && !state.dropHover) chooseTabOnOpen();
   state.expanded = ex;
+  renderClock();
   render();
 });
 
-listen('settings', (e) => { state.settings = e.payload; render(); });
+listen('settings', (e) => { state.settings = e.payload; render(); loadLyrics(); });
 
 listen('media', (e) => {
   const m = e.payload;
@@ -251,6 +339,7 @@ listen('media', (e) => {
   state.media = m;
   state.mediaAt = performance.now();
   if (wasPlaying !== m.playing) render(); else renderMedia();
+  loadLyrics();
 });
 
 listen('battery', (e) => { state.battery = e.payload; render(); });
@@ -274,6 +363,11 @@ listen('drop-hover', (e) => {
 // ---------- klik ----------
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('#lyrBtn')) {
+    invoke('save_settings', { settings: { ...state.settings, showLyrics: !state.settings.showLyrics } });
+    return;
+  }
+
   const tab = e.target.closest('.tab');
   if (tab) { state.tab = tab.dataset.tab; render(); return; }
 
@@ -320,9 +414,15 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
   state.settings = settings;
   state.shelf = shelf;
   state.battery = battery;
+  loadLyrics();
   renderShelf();
   renderClock();
   render();
   setInterval(renderClock, 1000);
   setInterval(() => { if (state.expanded && state.media.playing) renderProgress(); }, 250);
+  // lirik: cek baris aktif ~7x/detik, cuma waktu liriknya lagi tampil
+  setInterval(() => {
+    if (lyr.status !== 'synced' || state.expanded || !state.media.playing || !lyricsOn()) return;
+    if (lyricIndex(lyr.lines, currentPosition()) !== lyr.index) render();
+  }, 150);
 })();
