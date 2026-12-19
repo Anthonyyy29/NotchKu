@@ -39,6 +39,8 @@
     button:hover { filter: brightness(1.08); }
     .footer { margin-top: 14px; text-align: center; color: var(--sub); font-size: 12px; }
     .err { color: #e5484d; font-size: 12px; }
+    .row.col { flex-direction: column; align-items: stretch; gap: 8px; }
+    textarea { font: 12px Consolas, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; resize: vertical; min-height: 54px; }
   </style>
 </head>
 <body>
@@ -56,8 +58,28 @@
         <option value="last">Terakhir dibuka</option>
         <option value="home">Home</option>
         <option value="shelf">Shelf</option>
+        <option value="clipboard">Clipboard</option>
+        <option value="reminders">Reminder</option>
         <option value="mirror">Mirror</option>
       </select>
+    </div>
+    <div class="row">
+      <div class="label">Buka pulau dengan<small>Hover: cukup arahin kursor · Klik: harus diklik dulu</small></div>
+      <select data-key="openMode">
+        <option value="hover">Hover</option>
+        <option value="click">Klik</option>
+      </select>
+    </div>
+    <div class="row">
+      <div class="label">Pindah tab dengan</div>
+      <select data-key="hoverSwitchTabs" data-bool>
+        <option value="true">Hover</option>
+        <option value="false">Klik</option>
+      </select>
+    </div>
+    <div class="row" data-needs="hoverSwitchTabs">
+      <div class="label">Jeda hover tab</div>
+      <div class="slider"><input type="range" min="0" max="0.5" step="0.02" data-key="tabHoverDelay"><output></output></div>
     </div>
   </div>
 
@@ -65,8 +87,44 @@
   <div class="card">
     <div class="row"><div class="label">Now Playing (musik)<small>Spotify, YouTube di browser, dll.</small></div><label class="switch"><input type="checkbox" data-key="showMedia"><span></span></label></div>
     <div class="row"><div class="label">Jam &amp; Tanggal</div><label class="switch"><input type="checkbox" data-key="showClock"><span></span></label></div>
+    <div class="row"><div class="label">Acara kalender di Home</div><label class="switch"><input type="checkbox" data-key="showCalendar"><span></span></label></div>
+    <div class="row"><div class="label">Reminder di Home</div><label class="switch"><input type="checkbox" data-key="showReminders"><span></span></label></div>
+    <div class="row"><div class="label">Tab Reminder sendiri<small>Lengkap + bisa nambah reminder (mis. "14:30 Meeting")</small></div><label class="switch"><input type="checkbox" data-key="showRemindersTab"><span></span></label></div>
     <div class="row"><div class="label">File Shelf</div><label class="switch"><input type="checkbox" data-key="showShelf"><span></span></label></div>
+    <div class="row"><div class="label">Riwayat Clipboard<small>Isi dari password manager nggak direkam</small></div><label class="switch"><input type="checkbox" data-key="showClipboard"><span></span></label></div>
     <div class="row"><div class="label">Mirror (kamera)</div><label class="switch"><input type="checkbox" data-key="showMirror"><span></span></label></div>
+  </div>
+
+  <h2>Kalender</h2>
+  <div class="card">
+    <div class="row col" data-needs="showCalendar">
+      <div class="label">Link iCal (.ics), satu per baris<small>Google Calendar: Setelan kalender → "Alamat rahasia dalam format iCal". Outlook: Setelan → Kalender bersama → Publikasikan kalender → link ICS.</small></div>
+      <textarea data-key="calendarUrls" rows="3" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></textarea>
+    </div>
+  </div>
+
+  <h2>Clipboard</h2>
+  <div class="card">
+    <div class="row" data-needs="showClipboard">
+      <div class="label">Simpan maksimal<small>Item yang di-pin nggak dihitung &amp; tetap disimpen walau app ditutup</small></div>
+      <select data-key="clipboardLimit" data-num>
+        <option value="5">5 item</option><option value="10">10 item</option><option value="15">15 item</option>
+        <option value="20">20 item</option><option value="30">30 item</option><option value="50">50 item</option>
+      </select>
+    </div>
+  </div>
+
+  <h2>Shelf &amp; Download</h2>
+  <div class="card">
+    <div class="row" data-needs="showShelf"><div class="label">Screenshot otomatis masuk Shelf<small>Win+PrtScn / Snipping Tool (folder Pictures\Screenshots)</small></div><label class="switch"><input type="checkbox" data-key="screenshotToShelf"><span></span></label></div>
+    <div class="row" data-needs="showShelf"><div class="label">File download otomatis masuk Shelf</div><label class="switch"><input type="checkbox" data-key="downloadToShelf"><span></span></label></div>
+    <div class="row" data-needs="showShelf">
+      <div class="label">Hapus otomatis file di Shelf<small>Cuma dari Shelf, file aslinya nggak dihapus</small></div>
+      <select data-key="shelfAutoClearHours" data-num>
+        <option value="0">Nggak pernah</option><option value="1">Setelah 1 jam</option><option value="3">Setelah 3 jam</option>
+        <option value="6">Setelah 6 jam</option><option value="12">Setelah 12 jam</option><option value="24">Setelah 24 jam</option>
+      </select>
+    </div>
   </div>
 
   <h2>Waktu pulau nutup</h2>
@@ -108,7 +166,7 @@
     <button id="reset">Reset ke default</button>
     <button id="quit">Keluar NotchKu</button>
   </div>
-  <div class="footer">NotchKu 1.1 untuk Windows</div>
+  <div class="footer">NotchKu 1.2 untuk Windows</div>
 
   <script src="settings.js"></script>
 </body>

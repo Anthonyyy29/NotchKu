@@ -25,6 +25,10 @@
           <svg class="ico bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
           <span id="actPercent">100%</span>
         </div>
+        <div class="activity act-reminder">
+          <svg class="ico bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/></svg>
+          <span id="actReminder"></span>
+        </div>
 
         <!-- Isi waktu pulau melebar (ukurannya tetap, cuma "dibuka" sama pulau) -->
         <div class="content">
@@ -67,6 +71,7 @@
                 <div class="time" id="cTime">00.00</div>
                 <div class="date" id="cDate">-</div>
                 <div class="greet" id="cGreet"></div>
+                <div class="agenda" id="agenda"></div>
               </div>
             </section>
 
@@ -78,9 +83,37 @@
                   <span>Drag file ke sini buat disimpen sementara</span>
                 </div>
                 <div class="shelf-items" id="shelfItems"></div>
+                <div class="shelf-side">
+                <button class="round" id="shelfShare" title="Share semua file (Nearby Share, dll.)">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.2 1l-7-4a3 3 0 0 0 0-2l7-4A3 3 0 1 0 15 5l-7 4a3 3 0 1 0 0 6l7 4a3 3 0 1 0 3-3z"/></svg>
+                </button>
                 <button class="round" id="shelfClear" title="Kosongin shelf">
                   <svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></svg>
                 </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- CLIPBOARD -->
+            <section class="page" data-page="clipboard">
+              <div class="clipbox" id="clipbox">
+                <div class="clip-empty">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M16 2H8a2 2 0 0 0-2 2H4v18h16V4h-2a2 2 0 0 0-2-2zm0 4H8V4h8z"/></svg>
+                  <span>Copy sesuatu (Ctrl+C), riwayatnya muncul di sini</span>
+                </div>
+                <div class="clip-items" id="clipItems"></div>
+                <button class="round" id="clipClear" title="Hapus yang nggak di-pin">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></svg>
+                </button>
+              </div>
+            </section>
+
+            <!-- REMINDER -->
+            <section class="page" data-page="reminders">
+              <div class="rem">
+                <div class="rem-add"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4z"/></svg>
+                  <input id="remInput" maxlength="120" placeholder="Tambah reminder buat hari ini… (mis. 14:30 Meeting)" /><span id="remCount"></span></div>
+                <div class="rem-list" id="remList"></div>
               </div>
             </section>
 
@@ -128,12 +161,16 @@
               </div>
             </section>
           </div>
+          <div class="menu" id="menu"></div>
+          <div class="toast" id="toast"></div>
         </div>
       </div>
     </div>
   </div>
   <script src="lyrics.js"></script>
+  <script src="agenda.js"></script>
   <script src="mirror.js"></script>
+  <script src="features.js"></script>
   <script src="notch.js"></script>
 </body>
 </html>

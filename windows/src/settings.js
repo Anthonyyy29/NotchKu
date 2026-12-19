@@ -3,6 +3,9 @@ const { listen } = window.__TAURI__.event;
 
 const DEFAULTS = {
   showMedia: true, showClock: true, showShelf: true, showMirror: true,
+  showClipboard: true, showCalendar: true, showReminders: true, showRemindersTab: true, calendarUrls: '',
+  clipboardLimit: 10, screenshotToShelf: true, downloadToShelf: true, shelfAutoClearHours: 0,
+  openMode: 'hover', hoverSwitchTabs: true, tabHoverDelay: 0.12,
   musicActivity: true, chargingActivity: true, showLyrics: true,
   notchSize: 'medium', defaultTab: 'last',
   hoverDelay: 0.1, collapseDelay: 0.3,
@@ -16,7 +19,7 @@ function fill() {
   for (const el of fields) {
     const v = settings[el.dataset.key];
     if (el.type === 'checkbox') el.checked = !!v;
-    else el.value = v;
+    else el.value = String(v);
     if (el.type === 'range') el.nextElementSibling.textContent = `${Number(v).toFixed(2)} s`;
   }
   // baris yang bergantung sama fitur lain
@@ -34,7 +37,8 @@ for (const el of fields) {
   el.addEventListener(ev, () => {
     const key = el.dataset.key;
     if (el.type === 'checkbox') settings[key] = el.checked;
-    else if (el.type === 'range') settings[key] = parseFloat(el.value);
+    else if (el.type === 'range' || 'num' in el.dataset) settings[key] = parseFloat(el.value);
+    else if ('bool' in el.dataset) settings[key] = el.value === 'true';
     else settings[key] = el.value;
     fill();
     save();

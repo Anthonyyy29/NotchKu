@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Izin buat jendela notch & pengaturan",
   "windows": ["notch", "settings"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-set-focus"]
 }

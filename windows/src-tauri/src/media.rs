@@ -20,8 +20,10 @@ pub struct MediaInfo {
     pub duration: f64,
     /// data URL cover. `None` = nggak berubah, `Some("")` = nggak ada cover
     pub art: Option<String>,
-    /// volume sistem 0–1 (-1 = nggak kebaca)
+    /// volume 0–1 (-1 = nggak kebaca)
     pub volume: f64,
+    /// true = volume app musiknya sendiri, false = volume sistem (app-nya lagi nggak bunyi / nggak ketemu)
+    pub app_volume: bool,
 }
 
 /// Saluran perintah ke thread media: toggle | next | prev | open | seek:<detik> | vol:<0–1>
@@ -80,7 +82,9 @@ mod imp {
                 Some(m) => read(m, &mut art_key).unwrap_or_default(),
                 None => MediaInfo::default(),
             };
-            info.volume = super::volume::get().map(|v| v as f64).unwrap_or(-1.0);
+            let (vol, per_app) = super::volume::get(&info.app).unwrap_or((-1.0, false));
+            info.volume = vol as f64;
+            info.app_volume = per_app;
             if !info.has_session {
                 art_key.clear();
             }
@@ -153,6 +157,7 @@ mod imp {
             duration,
             art,
             volume: -1.0, // diisi di run()
+            app_volume: false,
         })
     }
 
@@ -181,7 +186,8 @@ mod imp {
     fn control(m: &SessionManager, action: &str) -> Result<()> {
         if let Some(v) = action.strip_prefix("vol:") {
             if let Ok(v) = v.parse::<f32>() {
-                super::volume::set(v.clamp(0.0, 1.0))?;
+                let aumid = m.GetCurrentSession().and_then(|s| s.SourceAppUserModelId()).map(|a| a.to_string());
+                super::volume::set(&aumid.unwrap_or_default(), v.clamp(0.0, 1.0))?;
             }
             return Ok(());
         }
@@ -208,27 +214,68 @@ mod imp {
     }
 }
 
-/// Volume sistem (speaker default) lewat Core Audio
+/// Volume lewat Core Audio: volume app musiknya (kayak di Mac), kalau nggak ketemu → volume sistem
 #[cfg(windows)]
 mod volume {
-    use windows::core::Result;
+    use windows::core::{Interface, Result};
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-    use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::Media::Audio::{
+        eMultimedia, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+        ISimpleAudioVolume, MMDeviceEnumerator,
+    };
     use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-    fn endpoint() -> Result<IAudioEndpointVolume> {
+    fn device() -> Result<IMMDevice> {
         unsafe {
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            en.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)
+            en.GetDefaultAudioEndpoint(eRender, eMultimedia)
         }
     }
 
-    pub fn get() -> Result<f32> {
-        unsafe { endpoint()?.GetMasterVolumeLevelScalar() }
+    fn endpoint() -> Result<IAudioEndpointVolume> {
+        unsafe { device()?.Activate(CLSCTX_ALL, None) }
     }
 
-    pub fn set(v: f32) -> Result<()> {
-        unsafe { endpoint()?.SetMasterVolumeLevelScalar(v, std::ptr::null()) }
+    /// Semua sesi audio milik exe app musiknya (browser bisa punya beberapa)
+    fn app_sessions(aumid: &str) -> Vec<ISimpleAudioVolume> {
+        let Some(exe) = super::exe_for(aumid) else { return Vec::new() };
+        let found = || -> Result<Vec<ISimpleAudioVolume>> {
+            unsafe {
+                let mgr: IAudioSessionManager2 = device()?.Activate(CLSCTX_ALL, None)?;
+                let list = mgr.GetSessionEnumerator()?;
+                let mut out = Vec::new();
+                for i in 0..list.GetCount()? {
+                    let ctl = list.GetSession(i)?;
+                    let Ok(ctl2) = ctl.cast::<IAudioSessionControl2>() else { continue };
+                    let Ok(pid) = ctl2.GetProcessId() else { continue };
+                    if super::window::exe_of_pid(pid).as_deref() == Some(exe.as_str()) {
+                        if let Ok(v) = ctl.cast::<ISimpleAudioVolume>() {
+                            out.push(v);
+                        }
+                    }
+                }
+                Ok(out)
+            }
+        };
+        found().unwrap_or_default()
+    }
+
+    pub fn get(aumid: &str) -> Result<(f32, bool)> {
+        if let Some(v) = app_sessions(aumid).first() {
+            return Ok((unsafe { v.GetMasterVolume()? }, true));
+        }
+        Ok((unsafe { endpoint()?.GetMasterVolumeLevelScalar()? }, false))
+    }
+
+    pub fn set(aumid: &str, v: f32) -> Result<()> {
+        let sessions = app_sessions(aumid);
+        if sessions.is_empty() {
+            return unsafe { endpoint()?.SetMasterVolumeLevelScalar(v, std::ptr::null()) };
+        }
+        for s in sessions {
+            unsafe { s.SetMasterVolume(v, std::ptr::null())? };
+        }
+        Ok(())
     }
 }
 
@@ -267,9 +314,14 @@ mod window {
     };
 
     fn exe_of(hwnd: HWND) -> Option<String> {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        exe_of_pid(pid)
+    }
+
+    /// Nama exe sebuah proses (huruf kecil, tanpa ".exe")
+    pub fn exe_of_pid(pid: u32) -> Option<String> {
         unsafe {
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
             let mut buf = [0u16; 512];
             let mut len = buf.len() as u32;

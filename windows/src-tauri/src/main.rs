@@ -2,12 +2,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod battery;
+mod calendar;
 mod capture;
+mod clipboard;
 mod hover;
 mod media;
 mod memory;
 mod settings;
 mod shelf;
+mod watch;
 
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -123,6 +126,17 @@ fn main() {
             shelf::shelf_clear,
             shelf::shelf_open,
             shelf::shelf_reveal,
+            shelf::shelf_copy_path,
+            shelf::shelf_zip,
+            shelf::shelf_convert,
+            shelf::shelf_drag,
+            shelf::shelf_share,
+            clipboard::clipboard_list,
+            clipboard::clipboard_copy,
+            clipboard::clipboard_pin,
+            clipboard::clipboard_remove,
+            clipboard::clipboard_clear,
+            calendar::calendar_fetch,
             capture::save_capture,
             capture::save_gif,
         ])
@@ -140,6 +154,7 @@ fn main() {
             }));
             app.manage(shared.clone());
             app.manage(shelf::ShelfState::load(&handle));
+            app.manage(clipboard::ClipState::load(&handle));
             app.manage(media::start(handle.clone()));
             battery::start(handle.clone());
 
@@ -163,11 +178,16 @@ fn main() {
             tray.build(app)?;
 
             if let Some(win) = app.get_webview_window("notch") {
+                if let Ok(h) = win.hwnd() {
+                    clipboard::OWNER.store(h.0 as isize, std::sync::atomic::Ordering::Relaxed);
+                }
                 hover::position_window(&win);
                 let _ = win.set_ignore_cursor_events(true);
                 let _ = win.show();
             }
 
+            clipboard::start(handle.clone(), shared.clone());
+            watch::start(handle.clone(), shared.clone());
             hover::start(handle, shared);
             Ok(())
         })

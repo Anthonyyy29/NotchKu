@@ -70,6 +70,7 @@ pub fn start(app: AppHandle, shared: SharedState) {
         let mut idle_ticks: u32 = 0;
         let mut low_memory = false;
         let mut render_off = false;
+        let mut was_down = false;
 
         loop {
             thread::sleep(Duration::from_millis(16));
@@ -89,19 +90,20 @@ pub fn start(app: AppHandle, shared: SharedState) {
                 continue;
             };
 
-            let (expanded, w, h, pad_x, pad_y, open_ticks, close_ticks, drop_hover, closed_hidden) = {
+            let (expanded, w, h, pad_x, pad_y, open_ticks, close_ticks, drop_hover, closed_hidden, click_mode) = {
                 let s = shared.lock().unwrap();
                 let (ew, eh) = s.settings.expanded_size();
                 let open_t = ((s.settings.hover_delay * 60.0).round() as u32).max(1);
                 let close_t = ((s.settings.collapse_delay * 60.0).round() as u32).max(1);
                 let hid = s.closed_hidden;
+                let click = s.settings.open_mode == "click";
                 if s.expanded {
-                    (true, ew, eh, 12.0, 12.0, open_t, close_t, s.drop_hover, hid)
+                    (true, ew, eh, 12.0, 12.0, open_t, close_t, s.drop_hover, hid, click)
                 } else if hid {
                     // pulau disembunyiin: area hover = garis tipis di paling atas layar
-                    (false, s.closed_w, 4.0, 0.0, 0.0, open_t, close_t, s.drop_hover, hid)
+                    (false, s.closed_w, 4.0, 0.0, 0.0, open_t, close_t, s.drop_hover, hid, click)
                 } else {
-                    (false, s.closed_w, s.closed_h, 10.0, 6.0, open_t, close_t, s.drop_hover, hid)
+                    (false, s.closed_w, s.closed_h, 10.0, 6.0, open_t, close_t, s.drop_hover, hid, click)
                 }
             };
 
@@ -153,13 +155,19 @@ pub fn start(app: AppHandle, shared: SharedState) {
                 memory::set_render(&win, !render_off);
             }
 
-            if !expanded && (drop_hover || (inside && inside_ticks >= open_ticks)) {
+            // mode klik: buka cuma waktu tombol kiri baru ditekan di atas pulau
+            let down = mouse_down();
+            let clicked = down && !was_down;
+            was_down = down;
+            let want_open = if click_mode { inside && clicked } else { inside && inside_ticks >= open_ticks };
+
+            if !expanded && (drop_hover || want_open) {
                 set_expanded(&app, &shared, true);
             } else if expanded
                 && !inside
                 && !drop_hover
                 && outside_ticks >= close_ticks
-                && !mouse_down()
+                && !down
             {
                 set_expanded(&app, &shared, false);
             }

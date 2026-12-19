@@ -12,6 +12,8 @@ const LYRIC_MAX = 380;              // lebar teks maksimal, lebih dari ini teksn
 const ICONS = {
   home: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3z"/></svg>',
   shelf: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 12h-4a3 3 0 0 1-6 0H5V5h14z"/></svg>',
+  clipboard: '<svg class="ico" viewBox="0 0 24 24"><path d="M16 2H8a2 2 0 0 0-2 2H4v18h16V4h-2a2 2 0 0 0-2-2zm0 4H8V4h8z"/></svg>',
+  reminders: '<svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v2H3zm4 0h14v2H7zM3 11h2v2H3zm4 0h14v2H7zm-4 6h2v2H3zm4 0h14v2H7z"/></svg>',
   mirror: '<svg class="ico" viewBox="0 0 24 24"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>',
   play: '<path d="M7 4v16l13-8z"/>',
   pause: '<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>',
@@ -50,8 +52,10 @@ let measureCtx = null;
 function visibleTabs() {
   const s = state.settings;
   const tabs = [];
-  if (s.showMedia || s.showClock) tabs.push('home');
+  if (s.showMedia || s.showClock || agendaOn()) tabs.push('home');
   if (s.showShelf) tabs.push('shelf');
+  if (s.showClipboard) tabs.push('clipboard');
+  if (s.showRemindersTab) tabs.push('reminders');
   if (s.showMirror) tabs.push('mirror');
   return tabs;
 }
@@ -59,6 +63,7 @@ function visibleTabs() {
 function activity() {
   const s = state.settings;
   if (state.chargingFlash && s.chargingActivity) return 'charging';
+  if (reminderFlashText()) return 'reminder';
   if (isRecording()) return 'recording';
   if (s.musicActivity && s.showMedia && state.media.playing) return 'music';
   return 'none';
@@ -155,6 +160,11 @@ function render() {
     closedW = Math.max(closedW, LYRIC_CHROME + Math.min(tw, LYRIC_MAX));
     renderLyricLine(text, tw);
   }
+  if (act === 'reminder') {
+    const title = reminderFlashText();
+    $('actReminder').textContent = title;
+    closedW = Math.max(closedW, 12 + 16 + 10 + Math.min(textWidth(title), 320) + 12);
+  }
 
   notch.style.setProperty('--ew', ew + 'px');
   notch.style.setProperty('--eh', eh + 'px');
@@ -241,8 +251,10 @@ function renderProgress() {
 function renderHomeLayout() {
   const s = state.settings;
   $('mediaCard').style.display = s.showMedia ? '' : 'none';
-  $('clockCard').style.display = s.showClock ? '' : 'none';
-  $('homeDivider').style.display = s.showMedia && s.showClock ? '' : 'none';
+  const right = s.showClock || agendaOn();
+  $('clockCard').style.display = right ? '' : 'none';
+  $('clockCard').classList.toggle('no-clock', !s.showClock);
+  $('homeDivider').style.display = s.showMedia && right ? '' : 'none';
   $('clockCard').classList.toggle('full', !s.showMedia);
 }
 
@@ -276,7 +288,7 @@ function renderShelf() {
   shelf.classList.toggle('empty', state.shelf.length === 0);
   shelf.classList.toggle('drop', state.dropHover);
   $('shelfItems').innerHTML = state.shelf.map((it, i) => `
-    <div class="item" data-i="${i}" title="${escapeHtml(it.path)}">
+    <div class="item" data-i="${i}" title="${escapeHtml(it.path)}&#10;Klik 2x: buka · klik kanan: aksi lain · tarik: pindahin ke app lain">
       <div class="badge ${badgeClass(it)}">${it.isDir ? 'folder' : escapeHtml((it.ext || 'file').slice(0, 4))}</div>
       <div class="name">${escapeHtml(it.name)}</div>
       <div class="acts">
@@ -449,6 +461,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
   renderShelf();
   renderClock();
   render();
+  initFeatures();
   setInterval(renderClock, 1000);
   setInterval(() => { if (state.expanded && state.media.playing) renderProgress(); }, 250);
   // lirik: cek baris aktif ~7x/detik, cuma waktu liriknya lagi tampil

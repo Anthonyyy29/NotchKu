@@ -10,6 +10,21 @@ pub struct Settings {
     pub show_clock: bool,
     pub show_shelf: bool,
     pub show_mirror: bool,
+    pub show_clipboard: bool,
+    /// acara kalender (dari link iCal) + reminder di Home
+    pub show_calendar: bool,
+    pub show_reminders: bool,
+    /// tab Reminder sendiri (lengkap + bisa nambah)
+    pub show_reminders_tab: bool,
+    /// link iCal (.ics), satu per baris
+    pub calendar_urls: String,
+    // Clipboard
+    pub clipboard_limit: u32,
+    // Shelf & download
+    pub screenshot_to_shelf: bool,
+    pub download_to_shelf: bool,
+    /// 0 = nggak pernah
+    pub shelf_auto_clear_hours: u32,
     // Live activity waktu pulau nutup
     pub music_activity: bool,
     pub charging_activity: bool,
@@ -17,9 +32,14 @@ pub struct Settings {
     pub show_lyrics: bool,
     // Tampilan & perilaku
     pub notch_size: String,  // small | medium | large
-    pub default_tab: String, // last | home | shelf | mirror
+    pub default_tab: String, // last | home | shelf | clipboard | reminders | mirror
     pub hover_delay: f64,
     pub collapse_delay: f64,
+    /// buka pulau: "hover" | "click"
+    pub open_mode: String,
+    /// pindah tab cukup di-hover (false = harus diklik)
+    pub hover_switch_tabs: bool,
+    pub tab_hover_delay: f64,
     pub show_shadow: bool,
     pub show_battery_percent: bool,
     pub hide_idle_island: bool,
@@ -33,6 +53,15 @@ impl Default for Settings {
             show_clock: true,
             show_shelf: true,
             show_mirror: true,
+            show_clipboard: true,
+            show_calendar: true,
+            show_reminders: true,
+            show_reminders_tab: true,
+            calendar_urls: String::new(),
+            clipboard_limit: 10,
+            screenshot_to_shelf: true,
+            download_to_shelf: true,
+            shelf_auto_clear_hours: 0,
             music_activity: true,
             charging_activity: true,
             show_lyrics: true,
@@ -40,6 +69,9 @@ impl Default for Settings {
             default_tab: "last".into(),
             hover_delay: 0.1,
             collapse_delay: 0.3,
+            open_mode: "hover".into(),
+            hover_switch_tabs: true,
+            tab_hover_delay: 0.12,
             show_shadow: true,
             show_battery_percent: true,
             hide_idle_island: true,
