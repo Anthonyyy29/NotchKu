@@ -81,11 +81,10 @@ final class RemindersManager: ObservableObject {
         }
     }
 
-    /// Tambah reminder baru (jatuh tempo hari ini) ke list default
-    func add(_ title: String) {
+    /// Tambah reminder baru (jatuh tempo hari ini). false = gagal kesimpen.
+    func add(_ title: String) -> Bool {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, state == .ready,
-              let list = store.defaultCalendarForNewReminders() else { return }
+        guard !text.isEmpty, state == .ready, let list = listForNewReminders() else { return false }
         let reminder = EKReminder(eventStore: store)
         reminder.title = text
         reminder.calendar = list
@@ -94,8 +93,33 @@ final class RemindersManager: ObservableObject {
             try store.save(reminder, commit: true)
         } catch {
             NSLog("NotchKu: gagal nambah reminder: \(error)")
+            return false
         }
         refresh()
+        return true
+    }
+
+    /// List default; kalau macOS nggak ngasih (bisa nil walau ada list), list "NotchKu" —
+    /// bukan list pertama yang ketemu, biar nggak nyasar ke list yang dishare ke orang lain
+    private func listForNewReminders() -> EKCalendar? {
+        if let list = store.defaultCalendarForNewReminders() { return list }
+        let lists = store.calendars(for: .reminder).filter(\.allowsContentModifications)
+        if let own = lists.first(where: { $0.title == "NotchKu" }) { return own }
+        // bikin di akun yang sama kayak list lain (biasanya iCloud), kalau nggak ada ya lokal
+        guard let source = lists.first?.source ?? store.sources.first(where: { $0.sourceType == .local }) else {
+            NSLog("NotchKu: nggak ada akun Reminder buat bikin list")
+            return nil
+        }
+        let list = EKCalendar(for: .reminder, eventStore: store)
+        list.title = "NotchKu"
+        list.source = source
+        do {
+            try store.saveCalendar(list, commit: true)
+            return list
+        } catch {
+            NSLog("NotchKu: gagal bikin list Reminder: \(error)")
+            return nil
+        }
     }
 
     nonisolated static func dueDate(_ r: EKReminder) -> Date? {
@@ -255,6 +279,7 @@ struct RemindersView: View {
     @EnvironmentObject var rem: RemindersManager
     @EnvironmentObject var vm: NotchViewModel
     @State private var newTitle = ""
+    @State private var addFailed = false
     @FocusState private var addFocused: Bool
 
     var body: some View {
@@ -268,17 +293,19 @@ struct RemindersView: View {
                     .font(.system(size: 12))
                     .focused($addFocused)
                     .onSubmit {
-                        rem.add(newTitle)
-                        newTitle = ""
+                        guard !newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                        addFailed = !rem.add(newTitle)
+                        if !addFailed { newTitle = "" }
                         addFocused = true
                     }
+                    .onChange(of: newTitle) { addFailed = false }
                     .onKeyPress(.escape) {
                         if newTitle.isEmpty { vm.setExpanded(false) } else { newTitle = "" }
                         return .handled
                     }
-                Text(rem.reminders.isEmpty ? "" : "\(rem.reminders.count) belum selesai")
+                Text(addFailed ? "Gagal nyimpen" : rem.reminders.isEmpty ? "" : "\(rem.reminders.count) belum selesai")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(addFailed ? Color(red: 1, green: 0.4, blue: 0.4) : .white.opacity(0.35))
             }
             .padding(.horizontal, 10)
             .frame(height: 26)
