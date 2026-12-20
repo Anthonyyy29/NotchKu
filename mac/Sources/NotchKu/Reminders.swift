@@ -259,6 +259,8 @@ final class RemindersManager: ObservableObject {
 
 struct ReminderRow: View {
     let reminder: EKReminder
+    /// Diisi di tab Reminder: klik judul → buka detail
+    var onOpen: (() -> Void)? = nil
     @EnvironmentObject var rem: RemindersManager
 
     var body: some View {
@@ -277,22 +279,30 @@ struct ReminderRow: View {
             .help("Tandai selesai")
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(reminder.title ?? "Tanpa judul")
+                let marks = ReminderPriority(ek: reminder.priority).marks
+                (Text(marks.isEmpty ? "" : marks + " ").foregroundColor(.orange) + Text(reminder.title ?? "Tanpa judul"))
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .strikethrough(done)
                     .opacity(done ? 0.5 : 1)
-                Text(dueText(overdue: overdue))
-                    .font(.system(size: 10))
-                    .foregroundStyle(overdue ? Color(red: 1, green: 0.4, blue: 0.4) : Color.white.opacity(0.55))
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    if reminder.hasRecurrenceRules {
+                        Image(systemName: "repeat").font(.system(size: 8, weight: .bold))
+                    }
+                    Text(dueText(overdue: overdue)).lineLimit(1)
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(overdue ? Color(red: 1, green: 0.4, blue: 0.4) : Color.white.opacity(0.55))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onOpen?() }
         }
         .animation(.easeOut(duration: 0.2), value: done)
     }
 
     private func dueText(overdue: Bool) -> String {
-        guard let due = RemindersManager.dueDate(reminder) else { return "Tanpa tanggal" }
+        guard let due = RemindersManager.dueDate(reminder) else { return "Tanpa batas" }
         let timed = RemindersManager.hasTime(reminder)
         if overdue {
             let when = Calendar.current.isDateInToday(due)
@@ -300,7 +310,10 @@ struct ReminderRow: View {
                 : due.formatted(.dateTime.day().month(.abbreviated))
             return "Telat · \(when)"
         }
-        return timed ? due.formatted(date: .omitted, time: .shortened) : "Hari ini"
+        let time = due.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(due) { return timed ? time : "Hari ini" }
+        let day = Calendar.current.isDateInTomorrow(due) ? "Besok" : due.formatted(.dateTime.day().month(.abbreviated))
+        return timed ? "\(day) · \(time)" : day
     }
 }
 
@@ -398,8 +411,21 @@ struct RemindersView: View {
     @State private var newTitle = ""
     @State private var addFailed = false
     @FocusState private var addFocused: Bool
+    /// Lagi buka detail: reminder yang ada, atau baru (nil) dengan judul awal
+    @State private var detail: (reminder: EKReminder?, title: String)?
 
     var body: some View {
+        if let detail {
+            ReminderDetailView(reminder: detail.reminder, initialTitle: detail.title) {
+                self.detail = nil
+                newTitle = ""
+            }
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "plus.circle.fill")
@@ -420,9 +446,18 @@ struct RemindersView: View {
                         if newTitle.isEmpty { vm.setExpanded(false) } else { newTitle = "" }
                         return .handled
                     }
-                Text(addFailed ? "Gagal nyimpen" : rem.reminders.isEmpty ? "" : "\(rem.reminders.count) belum selesai")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(addFailed ? Color(red: 1, green: 0.4, blue: 0.4) : .white.opacity(0.35))
+                if addFailed {
+                    Text("Gagal nyimpen")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(red: 1, green: 0.4, blue: 0.4))
+                }
+                Button { detail = (nil, newTitle) } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                .buttonStyle(.plain)
+                .help("Tambah dengan detail")
             }
             .padding(.horizontal, 10)
             .frame(height: 26)
@@ -454,27 +489,153 @@ struct RemindersView: View {
                 .foregroundStyle(.blue)
             }
         case .ready:
-            if rem.reminders.isEmpty {
+            if rem.reminders.isEmpty && rem.upcoming.isEmpty && rem.undated.isEmpty {
                 VStack(spacing: 4) {
                     Text("Semua beres 🎉")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Nggak ada reminder buat hari ini")
+                    Text("Nggak ada reminder")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.5))
                 }
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .leading),
-                                        GridItem(.flexible(), alignment: .leading)],
-                              alignment: .leading, spacing: 4) {
-                        ForEach(rem.reminders, id: \.calendarItemIdentifier) { r in
-                            ReminderRow(reminder: r)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        section("Hari ini", rem.reminders)
+                        section("Nanti", rem.upcoming)
+                        section("Tanpa batas", rem.undated)
                     }
                     .padding(.horizontal, 4)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [EKReminder]) -> some View {
+        if !items.isEmpty {
+            Text(title.uppercased())
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.4))
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .leading),
+                                GridItem(.flexible(), alignment: .leading)],
+                      alignment: .leading, spacing: 4) {
+                ForEach(items, id: \.calendarItemIdentifier) { r in
+                    ReminderRow(reminder: r) { detail = (r, r.title ?? "") }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Detail reminder (waktu, prioritas, ulangi)
+
+struct ReminderDetailView: View {
+    let reminder: EKReminder?
+    let close: () -> Void
+    @EnvironmentObject var rem: RemindersManager
+    @State private var title: String
+    @State private var noLimit: Bool
+    @State private var date: Date
+    @State private var withTime: Bool
+    @State private var priority: ReminderPriority
+    @State private var repeatChoice: ReminderRepeat
+    @State private var failed = false
+    private let initialRepeat: ReminderRepeat
+
+    init(reminder: EKReminder?, initialTitle: String, close: @escaping () -> Void) {
+        self.reminder = reminder
+        self.close = close
+        _title = State(initialValue: initialTitle)
+        let due = reminder.flatMap(RemindersManager.dueDate)
+        _noLimit = State(initialValue: reminder != nil && due == nil)
+        _date = State(initialValue: due ?? Date())
+        _withTime = State(initialValue: reminder.map(RemindersManager.hasTime) ?? false)
+        _priority = State(initialValue: ReminderPriority(ek: reminder?.priority ?? 0))
+        let rep = ReminderRepeat(rules: reminder?.recurrenceRules)
+        _repeatChoice = State(initialValue: rep)
+        initialRepeat = rep
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Button(action: close) {
+                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                TextField("Judul", text: $title)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .semibold))
+                    .onSubmit(save)
+                if failed {
+                    Text("Gagal nyimpen")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(red: 1, green: 0.4, blue: 0.4))
+                }
+                if let reminder {
+                    Button("Hapus") { rem.remove(reminder); close() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(red: 1, green: 0.4, blue: 0.4))
+                }
+                Button("Simpan", action: save)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 10)
+                    .frame(height: 22)
+                    .background(Capsule().fill(Color.blue))
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            row("Waktu") {
+                Toggle("Tanpa batas", isOn: $noLimit).toggleStyle(.checkbox)
+                if !noLimit {
+                    // .field: tanpa popover kalender, biar notch nggak ketutup gara-gara kursor keluar
+                    DatePicker("", selection: $date, displayedComponents: .date)
+                        .datePickerStyle(.field).labelsHidden().fixedSize()
+                    Toggle("Jam", isOn: $withTime).toggleStyle(.checkbox)
+                    if withTime {
+                        DatePicker("", selection: $date, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.field).labelsHidden().fixedSize()
+                    }
+                }
+            }
+            row("Prioritas") {
+                Picker("", selection: $priority) {
+                    Text("–").tag(ReminderPriority.none)
+                    Text("!").tag(ReminderPriority.low)
+                    Text("!!").tag(ReminderPriority.medium)
+                    Text("!!!").tag(ReminderPriority.high)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Ulangi") {
+                Picker("", selection: $repeatChoice) {
+                    ForEach(ReminderRepeat.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .disabled(noLimit) // pengulangan butuh tanggal
+            }
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onKeyPress(.escape) { close(); return .handled }
+    }
+
+    private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .foregroundStyle(.white.opacity(0.5))
+                .frame(width: 58, alignment: .leading)
+            content()
+        }
+    }
+
+    private func save() {
+        failed = !rem.save(reminder, title: title, date: noLimit ? nil : date, withTime: withTime,
+                           priority: priority, repeat: repeatChoice == initialRepeat ? nil : repeatChoice)
+        if !failed { close() }
     }
 }
