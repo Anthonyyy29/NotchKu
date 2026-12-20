@@ -14,6 +14,7 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("ServiceManagement"),
             ]
-        )
+        ),
+        .testTarget(name: "NotchKuTests", dependencies: ["NotchKu"], path: "Tests/NotchKuTests"),
     ]
 )

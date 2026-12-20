@@ -4,6 +4,67 @@ import EventKit
 
 // MARK: - Reminders (EventKit) — sinkron sama iPhone lewat iCloud
 
+/// Prioritas kayak di iPhone. EventKit: 1–4 tinggi, 5 sedang, 6–9 rendah, 0 nggak ada.
+enum ReminderPriority: Int, CaseIterable {
+    case none = 0, low = 9, medium = 5, high = 1
+
+    init(ek: Int) {
+        switch ek {
+        case 1...4: self = .high
+        case 5: self = .medium
+        case 6...9: self = .low
+        default: self = .none
+        }
+    }
+
+    var marks: String {
+        switch self {
+        case .none: return ""
+        case .low: return "!"
+        case .medium: return "!!"
+        case .high: return "!!!"
+        }
+    }
+}
+
+enum ReminderRepeat: CaseIterable {
+    case never, daily, weekly, monthly, yearly
+
+    init(rules: [EKRecurrenceRule]?) {
+        switch rules?.first?.frequency {
+        case .daily: self = .daily
+        case .weekly: self = .weekly
+        case .monthly: self = .monthly
+        case .yearly: self = .yearly
+        default: self = .never
+        }
+    }
+
+    var rule: EKRecurrenceRule? {
+        let freq: EKRecurrenceFrequency
+        switch self {
+        case .never: return nil
+        case .daily: freq = .daily
+        case .weekly: freq = .weekly
+        case .monthly: freq = .monthly
+        case .yearly: freq = .yearly
+        }
+        return EKRecurrenceRule(recurrenceWith: freq, interval: 1, end: nil)
+    }
+
+    var label: String {
+        switch self {
+        case .never: return "Tidak"
+        case .daily: return "Harian"
+        case .weekly: return "Mingguan"
+        case .monthly: return "Bulanan"
+        case .yearly: return "Tahunan"
+        }
+    }
+}
+
+enum ReminderSection { case today, later, undated }
+
 @MainActor
 final class RemindersManager: ObservableObject {
     enum State { case idle, loading, denied, ready }
@@ -11,6 +72,10 @@ final class RemindersManager: ObservableObject {
     @Published private(set) var state: State = .idle
     /// Reminder yang belum selesai & jatuh temponya hari ini atau udah lewat (telat), urut dari yang paling awal
     @Published private(set) var reminders: [EKReminder] = []
+    /// Belum selesai, jatuh tempo besok ke atas
+    @Published private(set) var upcoming: [EKReminder] = []
+    /// Belum selesai, tanpa batas waktu
+    @Published private(set) var undated: [EKReminder] = []
     /// Reminder yang barusan dicentang (lagi animasi sebelum hilang)
     @Published private(set) var completing: Set<String> = []
 
@@ -51,14 +116,22 @@ final class RemindersManager: ObservableObject {
 
     func refresh() {
         guard state == .ready else { return }
-        let cal = Calendar.current
-        guard let endOfToday = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) else { return }
-        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: endOfToday, calendars: nil)
+        // semua yang belum selesai (termasuk tanpa tanggal), lalu dibagi per bagian
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         store.fetchReminders(matching: predicate) { [weak self] result in
-            let list = (result ?? []).sorted {
+            let now = Date()
+            let all = (result ?? []).sorted {
                 (RemindersManager.dueDate($0) ?? .distantPast) < (RemindersManager.dueDate($1) ?? .distantPast)
             }
-            Task { @MainActor in self?.reminders = list }
+            let today = all.filter { RemindersManager.section(due: $0.dueDateComponents, now: now) == .today }
+            let later = all.filter { RemindersManager.section(due: $0.dueDateComponents, now: now) == .later }
+            let undated = all.filter { $0.dueDateComponents == nil }
+                .sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+            Task { @MainActor in
+                self?.reminders = today
+                self?.upcoming = later
+                self?.undated = undated
+            }
         }
     }
 
@@ -83,20 +156,51 @@ final class RemindersManager: ObservableObject {
 
     /// Tambah reminder baru (jatuh tempo hari ini). false = gagal kesimpen.
     func add(_ title: String) -> Bool {
+        save(nil, title: title, date: Date(), withTime: false, priority: .none, repeat: nil)
+    }
+
+    /// Bikin baru (existing nil) atau ubah reminder. date nil = tanpa batas.
+    /// repeat nil = pengulangan nggak diutak-atik (biar aturan dari iPhone kayak "tiap 2 minggu" nggak ketimpa).
+    func save(_ existing: EKReminder?, title: String, date: Date?, withTime: Bool,
+              priority: ReminderPriority, repeat rep: ReminderRepeat?) -> Bool {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, state == .ready, let list = listForNewReminders() else { return false }
-        let reminder = EKReminder(eventStore: store)
+        guard !text.isEmpty, state == .ready else { return false }
+        let reminder: EKReminder
+        if let existing {
+            reminder = existing
+        } else {
+            guard let list = listForNewReminders() else { return false }
+            reminder = EKReminder(eventStore: store)
+            reminder.calendar = list
+        }
         reminder.title = text
-        reminder.calendar = list
-        reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        reminder.dueDateComponents = Self.dueComponents(date: date, withTime: withTime)
+        reminder.priority = priority.rawValue
+        // alarm jam lama dibuang; kalau ada jam, iPhone ngingetin di jam itu (kayak app Reminders)
+        for alarm in reminder.alarms ?? [] where alarm.absoluteDate != nil { reminder.removeAlarm(alarm) }
+        if withTime, let date { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
+        // pengulangan butuh tanggal
+        if date == nil || rep != nil {
+            for rule in reminder.recurrenceRules ?? [] { reminder.removeRecurrenceRule(rule) }
+            if date != nil, let rule = rep?.rule { reminder.addRecurrenceRule(rule) }
+        }
         do {
             try store.save(reminder, commit: true)
         } catch {
-            NSLog("NotchKu: gagal nambah reminder: \(error)")
+            NSLog("NotchKu: gagal nyimpen reminder: \(error)")
             return false
         }
         refresh()
         return true
+    }
+
+    func remove(_ reminder: EKReminder) {
+        do {
+            try store.remove(reminder, commit: true)
+        } catch {
+            NSLog("NotchKu: gagal hapus reminder: \(error)")
+        }
+        refresh()
     }
 
     /// List default; kalau macOS nggak ngasih (bisa nil walau ada list), list "NotchKu" —
@@ -120,6 +224,19 @@ final class RemindersManager: ObservableObject {
             NSLog("NotchKu: gagal bikin list Reminder: \(error)")
             return nil
         }
+    }
+
+    /// Hari ini = jatuh tempo sebelum besok (termasuk yang telat)
+    nonisolated static func section(due: DateComponents?, now: Date) -> ReminderSection {
+        let cal = Calendar.current
+        guard let due, let date = cal.date(from: due) else { return .undated }
+        guard let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) else { return .today }
+        return date < tomorrow ? .today : .later
+    }
+
+    nonisolated static func dueComponents(date: Date?, withTime: Bool) -> DateComponents? {
+        guard let date else { return nil }
+        return Calendar.current.dateComponents(withTime ? [.year, .month, .day, .hour, .minute] : [.year, .month, .day], from: date)
     }
 
     nonisolated static func dueDate(_ r: EKReminder) -> Date? {
