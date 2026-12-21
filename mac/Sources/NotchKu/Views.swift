@@ -153,6 +153,8 @@ struct ClosedActivityView: View {
                             .foregroundStyle(.red)
                     }
                 }
+            case .downloading:
+                EmptyView()
             case .none:
                 EmptyView()
             }
@@ -224,6 +226,7 @@ struct ExpandedView: View {
                     case .shelf: ShelfView()
                     case .clipboard: ClipboardView()
                     case .reminders: RemindersView()
+                    case .downloader: EmptyView()
                     case .mirror: MirrorView()
                     }
                 }
