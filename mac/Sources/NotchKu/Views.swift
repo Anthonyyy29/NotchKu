@@ -102,6 +102,7 @@ struct ClosedActivityView: View {
     @EnvironmentObject var camera: CameraManager
     @EnvironmentObject var np: NowPlayingManager
     @EnvironmentObject var battery: BatteryManager
+    @EnvironmentObject var downloader: DownloaderManager
 
     var body: some View {
         if vm.showLyricsInIsland {
@@ -154,7 +155,22 @@ struct ClosedActivityView: View {
                     }
                 }
             case .downloading:
-                EmptyView()
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.cyan)
+                    .modifier(Pulse())
+                Spacer(minLength: 0)
+                if let p = downloader.activeProgress {
+                    Text("\(Int((p * 100).rounded()))%")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.cyan)
+                } else {
+                    Text(downloader.pendingCount > 1 ? "\(downloader.pendingCount)" : "…")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.cyan)
+                }
             case .none:
                 EmptyView()
             }
@@ -170,12 +186,17 @@ struct ExpandedView: View {
     @EnvironmentObject var battery: BatteryManager
 
     var body: some View {
+        let tabCount = vm.visibleTabs.count
+        let isSmall = vm.settings.notchSize == .small
+        let tabSpacing: CGFloat = tabCount >= 7 ? (isSmall ? 2 : 3) : (tabCount == 6 ? 4 : 6)
+        let tabWidth: CGFloat = tabCount >= 7 ? (isSmall ? 21 : 22) : (tabCount == 6 ? 24 : 28)
+
         VStack(spacing: 8) {
             HStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    if vm.visibleTabs.count > 1 {
+                HStack(spacing: tabSpacing) {
+                    if tabCount > 1 {
                         ForEach(vm.visibleTabs, id: \.self) { tab in
-                            TabButton(tab: tab)
+                            TabButton(tab: tab, width: tabWidth)
                         }
                     }
                 }
@@ -226,7 +247,7 @@ struct ExpandedView: View {
                     case .shelf: ShelfView()
                     case .clipboard: ClipboardView()
                     case .reminders: RemindersView()
-                    case .downloader: EmptyView()
+                    case .downloader: DownloaderView()
                     case .mirror: MirrorView()
                     }
                 }
@@ -243,6 +264,7 @@ struct ExpandedView: View {
 
 struct TabButton: View {
     let tab: NotchViewModel.Tab
+    var width: CGFloat = 28
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var settings: AppSettings
     @State private var hover = false
@@ -254,9 +276,9 @@ struct TabButton: View {
             select()
         } label: {
             Image(systemName: tab.icon)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: width < 24 ? 10 : 11, weight: .semibold))
                 .foregroundStyle(selected ? Color.black : Color.white.opacity(0.8))
-                .frame(width: 28, height: 22)
+                .frame(width: width, height: 22)
                 .background(Capsule().fill(selected ? Color.white : Color.white.opacity(hover ? 0.22 : 0.1)))
                 .contentShape(Capsule())
         }
