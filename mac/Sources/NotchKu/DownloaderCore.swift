@@ -165,16 +165,32 @@ enum DownloadURLParser {
 
     private static func parseInstagram(url: URL, pathParts: [String]) -> ParsedDownloadURL? {
         guard pathParts.count >= 2 else { return nil }
+        // Dukung /reel/<code>, /p/<code>, /tv/<code> dan /<username>/reel/<code>, /<username>/p/<code>
+        let kindStr: String
+        let code: String
+        if ["reel", "reels", "p", "tv"].contains(pathParts[0].lowercased()) {
+            kindStr = pathParts[0].lowercased()
+            code = pathParts[1]
+        } else if pathParts.count >= 3, ["reel", "reels", "p", "tv"].contains(pathParts[1].lowercased()) {
+            kindStr = pathParts[1].lowercased()
+            code = pathParts[2]
+        } else {
+            return nil
+        }
         let kind: InstagramKind
-        switch pathParts[0].lowercased() {
+        switch kindStr {
         case "reel", "reels": kind = .reel
         case "p": kind = .post
         case "tv": kind = .tv
         default: return nil
         }
-        let code = pathParts[1]
         guard !code.isEmpty else { return nil }
-        let canonicalPath = kind == .reel ? "reel" : kind.rawValue
+        let canonicalPath: String
+        switch kind {
+        case .reel: canonicalPath = "reel"
+        case .post: canonicalPath = "p"
+        case .tv: canonicalPath = "tv"
+        }
         let canonical = URL(string: "https://www.instagram.com/\(canonicalPath)/\(code)/") ?? url
         return ParsedDownloadURL(
             platform: .instagram,
@@ -585,6 +601,10 @@ enum CLIArgBuilder {
             || low.contains("sign in to confirm")
             || low.contains("http error 401")
             || low.contains("http error 403")
+            || low.contains("401 unauthorized")
+            || low.contains("403 forbidden")
+            || low.contains("accounts/login")
+            || low.contains("login page")
     }
 }
 

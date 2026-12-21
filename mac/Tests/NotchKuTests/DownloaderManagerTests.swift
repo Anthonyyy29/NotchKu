@@ -430,4 +430,244 @@ struct DownloaderManagerTests {
             #expect(!fm.fileExists(atPath: stagingDir2.path))
         }
     }
+
+    @Test @MainActor func concurrentPlaylistInspectionDoesNotClobberActiveDownloadProcess() async throws {
+        let fm = FileManager.default
+        let downloadsDir = fm.temporaryDirectory.appendingPathComponent("notchku-dm-race-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: downloadsDir) }
+
+        let downloadProc = LockedBox<MockRunningProcess?>(nil)
+        let runner = MockProcessRunner { _, args, _, onStarted in
+            if args.contains("--flat-playlist") {
+                onStarted(MockRunningProcess())
+                return ProcessResult(exitCode: 0, stdout: #"{"title":"PL","entries":[{"id":"p1","title":"P1"}]}"#, stderr: "")
+            }
+            return await withCheckedContinuation { cont in
+                let proc = MockRunningProcess {
+                    cont.resume(returning: ProcessResult(exitCode: 15, stdout: "", stderr: "terminated"))
+                }
+                downloadProc.set(proc)
+                onStarted(proc)
+            }
+        }
+
+        let manager = DownloaderManager(
+            tools: Self.fakeTools,
+            runner: runner,
+            network: MockNetworkFetcher { _ in Data() },
+            downloadsDirectory: downloadsDir
+        )
+
+        manager.submit("https://www.youtube.com/watch?v=active1", format: .video)
+        let started = await waitUntil { downloadProc.get() != nil }
+        #expect(started)
+
+        // Submit a playlist while download is running; inspection completes and must NOT clobber currentProcess
+        manager.submit("https://www.youtube.com/playlist?list=PLrace", format: .video)
+        let promptShown = await waitUntil { manager.pendingPrompt != nil }
+        #expect(promptShown)
+
+        let activeID = try #require(manager.items.first?.id)
+        manager.cancel(activeID)
+
+        let terminated = await waitUntil { downloadProc.get()?.terminated == true }
+        #expect(terminated)
+    }
+
+    @Test @MainActor func cancelDuringSpotifyFFmpegDoesNotPlaceRawFile() async throws {
+        let fm = FileManager.default
+        let downloadsDir = fm.temporaryDirectory.appendingPathComponent("notchku-dm-ffcancel-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: downloadsDir) }
+
+        let ffmpegProc = LockedBox<MockRunningProcess?>(nil)
+        let network = MockNetworkFetcher { url in
+            if url.absoluteString.contains("/oembed") {
+                return Data(#"{"title":"Song - Artist","thumbnail_url":"https://i.scdn.co/image/c"}"#.utf8)
+            }
+            throw URLError(.fileDoesNotExist)
+        }
+        let runner = MockProcessRunner { exec, args, _, onStarted in
+            if exec.lastPathComponent == "yt-dlp", let template = argValue("-o", in: args) {
+                onStarted(MockRunningProcess())
+                let dir = URL(fileURLWithPath: template).deletingLastPathComponent()
+                try Data("rawmp3".utf8).write(to: dir.appendingPathComponent("raw.mp3"))
+                return ProcessResult(exitCode: 0, stdout: "", stderr: "")
+            }
+            return await withCheckedContinuation { cont in
+                let proc = MockRunningProcess {
+                    cont.resume(returning: ProcessResult(exitCode: 15, stdout: "", stderr: "terminated"))
+                }
+                ffmpegProc.set(proc)
+                onStarted(proc)
+            }
+        }
+
+        let manager = DownloaderManager(
+            tools: Self.fakeTools,
+            runner: runner,
+            network: network,
+            downloadsDirectory: downloadsDir
+        )
+        var placedAny = false
+        manager.onWillPlaceFile = { _ in placedAny = true }
+
+        manager.submit("https://open.spotify.com/track/cancelff")
+        let inFFmpeg = await waitUntil { ffmpegProc.get() != nil }
+        #expect(inFFmpeg)
+
+        let id = try #require(manager.items.first?.id)
+        manager.cancel(id)
+        let stopped = await waitUntil { !manager.isActive }
+        #expect(stopped)
+
+        let contents = (try? fm.contentsOfDirectory(atPath: downloadsDir.path)) ?? []
+        #expect(contents.isEmpty)
+        #expect(placedAny == false)
+    }
+
+    @Test @MainActor func playlistItemsDownloadInFIFOOrderAndNotifyBatchFolderOnce() async throws {
+        let fm = FileManager.default
+        let downloadsDir = fm.temporaryDirectory.appendingPathComponent("notchku-dm-fifo-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: downloadsDir) }
+
+        let playlistJSON = """
+        {"title":"Urutan Tes","entries":[
+          {"id":"vid1","title":"Satu"},
+          {"id":"vid2","title":"Dua"},
+          {"id":"vid3","title":"Tiga"}
+        ]}
+        """
+        let executed = LockedBox<[String]>([])
+        let runner = MockProcessRunner { _, args, _, onStarted in
+            onStarted(MockRunningProcess())
+            if args.contains("--flat-playlist") {
+                return ProcessResult(exitCode: 0, stdout: playlistJSON, stderr: "")
+            }
+            let target = args.last ?? ""
+            if let vid = URLComponents(string: target)?.queryItems?.first(where: { $0.name == "v" })?.value {
+                var arr = executed.get()
+                arr.append(vid)
+                executed.set(arr)
+                if let template = argValue("-o", in: args) {
+                    let dir = URL(fileURLWithPath: template).deletingLastPathComponent()
+                    try Data("v".utf8).write(to: dir.appendingPathComponent("\(vid).mp4"))
+                }
+            }
+            return ProcessResult(exitCode: 0, stdout: "", stderr: "")
+        }
+
+        let manager = DownloaderManager(
+            tools: Self.fakeTools,
+            runner: runner,
+            network: MockNetworkFetcher { _ in Data() },
+            downloadsDirectory: downloadsDir
+        )
+        var completedBatches: [[URL]] = []
+        manager.onCompleted = { urls in completedBatches.append(urls) }
+
+        manager.submit("https://www.youtube.com/playlist?list=PLfifo", format: .video)
+        let shown = await waitUntil { manager.pendingPrompt != nil }
+        #expect(shown)
+        manager.confirmPlaylist(downloadAll: true)
+
+        let done = await waitUntil {
+            manager.items.count == 3 && manager.items.allSatisfy {
+                if case .completed = $0.status { return true }
+                return false
+            }
+        }
+        #expect(done)
+        #expect(executed.get() == ["vid1", "vid2", "vid3"])
+        // Single Shelf notification for the whole playlist batch folder
+        #expect(completedBatches.count == 1)
+        #expect(completedBatches[0].count == 1)
+        #expect(completedBatches[0][0].lastPathComponent == "Urutan Tes")
+    }
+
+    @Test @MainActor func galleryDlAuthErrorOnStdoutAndPlaylistAuthErrorSurfaceCookiesHint() async throws {
+        let fm = FileManager.default
+        let downloadsDir = fm.temporaryDirectory.appendingPathComponent("notchku-dm-gdlauth-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: downloadsDir) }
+
+        let runner = MockProcessRunner { exec, args, _, onStarted in
+            onStarted(MockRunningProcess())
+            if args.contains("--flat-playlist") {
+                return ProcessResult(exitCode: 1, stdout: "", stderr: "ERROR: Sign in to confirm your age or private playlist")
+            }
+            if exec.lastPathComponent == "yt-dlp" {
+                return ProcessResult(exitCode: 1, stdout: "", stderr: "ERROR: There is no video in this post")
+            }
+            // gallery-dl emits warning on stderr and auth error on stdout
+            return ProcessResult(exitCode: 1, stdout: "[instagram][error] HttpError: '401 Unauthorized' (redirected to accounts/login)", stderr: "[instagram][warning] retrying")
+        }
+
+        let manager = DownloaderManager(
+            tools: Self.fakeTools,
+            runner: runner,
+            network: MockNetworkFetcher { _ in Data() },
+            downloadsDirectory: downloadsDir
+        )
+
+        manager.submit("https://www.youtube.com/playlist?list=PLpriv", format: .video)
+        let plErr = await waitUntil { manager.inputError != nil }
+        #expect(plErr)
+        #expect(manager.inputError?.lowercased().contains("cookies.txt") == true)
+
+        manager.submit("https://www.instagram.com/p/authSlide/")
+        let igFailed = await waitUntil {
+            manager.items.contains { if case .failed = $0.status { return true }; return false }
+        }
+        #expect(igFailed)
+        if case .failed(let msg) = manager.items.first?.status {
+            #expect(msg.lowercased().contains("cookies.txt"))
+        } else {
+            Issue.record("Expected failed IG item")
+        }
+    }
+
+    @Test func systemProcessRunnerKillsChildProcessGroupCleanly() async throws {
+        let runner = SystemProcessRunner()
+        let childPID = LockedBox<Int32?>(nil)
+        let procBox = LockedBox<RunningProcess?>(nil)
+
+        let task = Task {
+            try await runner.run(
+                executable: URL(fileURLWithPath: "/bin/sh"),
+                arguments: ["-c", "sleep 30 & echo CHILD:$!; wait"],
+                onLine: { line in
+                    if line.hasPrefix("CHILD:"), let pid = Int32(line.dropFirst(6).trimmingCharacters(in: .whitespaces)) {
+                        childPID.set(pid)
+                    }
+                },
+                onStarted: { proc in
+                    procBox.set(proc)
+                }
+            )
+        }
+
+        let gotChild = await waitUntil { childPID.get() != nil && procBox.get() != nil }
+        #expect(gotChild)
+        let pid = try #require(childPID.get())
+
+        procBox.get()?.terminate()
+        _ = try? await task.value
+
+        // Give OS a tiny moment to reap the child in the terminated process group
+        let childGone = await waitUntil(timeout: 2.0) {
+            kill(pid, 0) != 0
+        }
+        #expect(childGone)
+    }
+
+    @Test func collapseGuardOnlyHoldsOpenWhenOnDownloaderTab() {
+        #expect(NotchViewModel.shouldHoldOpenForDownloader(tab: .downloader, isConfirming: true, isEditingInput: false) == true)
+        #expect(NotchViewModel.shouldHoldOpenForDownloader(tab: .downloader, isConfirming: false, isEditingInput: true) == true)
+        #expect(NotchViewModel.shouldHoldOpenForDownloader(tab: .downloader, isConfirming: false, isEditingInput: false) == false)
+        #expect(NotchViewModel.shouldHoldOpenForDownloader(tab: .home, isConfirming: true, isEditingInput: true) == false)
+        #expect(NotchViewModel.shouldHoldOpenForDownloader(tab: .shelf, isConfirming: true, isEditingInput: false) == false)
+    }
 }

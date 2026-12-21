@@ -225,6 +225,19 @@ final class NotchViewModel: ObservableObject {
 
     var expandedSize: CGSize { settings.notchSize.size }
 
+    /// Tahan notch tetap kebuka hanya saat sedang di tab Download & sedang mengetik atau konfirmasi playlist
+    nonisolated static func shouldHoldOpenForDownloader(tab: Tab, isConfirming: Bool, isEditingInput: Bool) -> Bool {
+        tab == .downloader && (isConfirming || isEditingInput)
+    }
+
+    var shouldHoldOpenForDownloader: Bool {
+        Self.shouldHoldOpenForDownloader(
+            tab: tab,
+            isConfirming: downloader.isConfirming,
+            isEditingInput: downloader.isEditingInput
+        )
+    }
+
     var visibleTabs: [Tab] {
         var tabs: [Tab] = []
         if settings.showNowPlaying || settings.showCalendar || settings.showReminders { tabs.append(.home) }

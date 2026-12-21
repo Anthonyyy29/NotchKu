@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftUI
 
@@ -5,6 +6,11 @@ import SwiftUI
 
 protocol RunningProcess: AnyObject, Sendable {
     func terminate()
+    func terminateImmediately()
+}
+
+extension RunningProcess {
+    func terminateImmediately() { terminate() }
 }
 
 struct ProcessResult: Sendable {
@@ -27,26 +33,47 @@ protocol DownloaderNetworkFetching: Sendable {
 }
 
 private final class SystemProcessHandle: RunningProcess, @unchecked Sendable {
-    private let process: Process
+    private let pid: pid_t
     private let lock = NSLock()
+    private var finished = false
     private var killed = false
 
-    init(_ process: Process) {
-        self.process = process
+    init(pid: pid_t) {
+        self.pid = pid
+    }
+
+    func markFinished() {
+        lock.withLock { finished = true }
     }
 
     func terminate() {
-        lock.lock()
-        let already = killed
-        killed = true
-        lock.unlock()
-        guard !already, process.isRunning else { return }
-        process.terminate()
-        let pid = process.processIdentifier
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.5) { [weak process] in
-            guard let process, process.isRunning, pid > 0 else { return }
-            kill(pid, SIGKILL)
+        let shouldSignal = lock.withLock { () -> Bool in
+            guard !finished, !killed else { return false }
+            killed = true
+            return true
         }
+        guard shouldSignal, pid > 0 else { return }
+        // Kirim ke seluruh process group (yt-dlp + anak ffmpeg)
+        _ = Darwin.kill(-pid, SIGTERM)
+        let pgid = pid
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self else { return }
+            let stillAlive = self.lock.withLock { !self.finished }
+            if stillAlive {
+                _ = Darwin.kill(-pgid, SIGKILL)
+            }
+        }
+    }
+
+    func terminateImmediately() {
+        let stillAlive = lock.withLock { () -> Bool in
+            guard !finished else { return false }
+            killed = true
+            return true
+        }
+        guard stillAlive, pid > 0 else { return }
+        _ = Darwin.kill(-pid, SIGTERM)
+        _ = Darwin.kill(-pid, SIGKILL)
     }
 }
 
@@ -99,54 +126,105 @@ struct SystemProcessRunner: ProcessRunning {
     ) async throws -> ProcessResult {
         try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
-                let p = Process()
-                p.executableURL = executable
-                p.arguments = arguments
+                var outFds: [Int32] = [-1, -1]
+                var errFds: [Int32] = [-1, -1]
+                guard Darwin.pipe(&outFds) == 0 else {
+                    cont.resume(throwing: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
+                    return
+                }
+                guard Darwin.pipe(&errFds) == 0 else {
+                    Darwin.close(outFds[0]); Darwin.close(outFds[1])
+                    cont.resume(throwing: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
+                    return
+                }
+
+                var fileActions: posix_spawn_file_actions_t?
+                posix_spawn_file_actions_init(&fileActions)
+                posix_spawn_file_actions_adddup2(&fileActions, outFds[1], STDOUT_FILENO)
+                posix_spawn_file_actions_adddup2(&fileActions, errFds[1], STDERR_FILENO)
+                posix_spawn_file_actions_addclose(&fileActions, outFds[0])
+                posix_spawn_file_actions_addclose(&fileActions, outFds[1])
+                posix_spawn_file_actions_addclose(&fileActions, errFds[0])
+                posix_spawn_file_actions_addclose(&fileActions, errFds[1])
+
+                var attrs: posix_spawnattr_t?
+                posix_spawnattr_init(&attrs)
+                // Jalankan anak di process group sendiri (pgid == pid) biar kill(-pid, ...) ikut bersihin anak ffmpeg
+                posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_SETPGROUP))
+                posix_spawnattr_setpgroup(&attrs, 0)
 
                 var env = ProcessInfo.processInfo.environment
                 let extra = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
                 env["PATH"] = env["PATH"].map { "\(extra):\($0)" } ?? extra
                 env["PYTHONUNBUFFERED"] = "1"
-                p.environment = env
 
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                p.standardOutput = outPipe
-                p.standardError = errPipe
+                let argvStrings = [executable.path] + arguments
+                let envStrings = env.map { "\($0.key)=\($0.value)" }
+                var argv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) } + [nil]
+                var envp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) } + [nil]
+
+                var pid: pid_t = 0
+                let spawnStatus = posix_spawn(&pid, executable.path, &fileActions, &attrs, &argv, &envp)
+
+                for ptr in argv where ptr != nil { free(ptr) }
+                for ptr in envp where ptr != nil { free(ptr) }
+                posix_spawn_file_actions_destroy(&fileActions)
+                posix_spawnattr_destroy(&attrs)
+
+                Darwin.close(outFds[1])
+                Darwin.close(errFds[1])
+
+                guard spawnStatus == 0 else {
+                    Darwin.close(outFds[0])
+                    Darwin.close(errFds[0])
+                    cont.resume(throwing: POSIXError(POSIXErrorCode(rawValue: spawnStatus) ?? .ENOENT))
+                    return
+                }
+
+                let handle = SystemProcessHandle(pid: pid)
+                onStarted(handle)
 
                 let outBuf = LineBuffer(onLine: onLine)
                 let errBuf = LineBuffer(onLine: onLine)
+                let readGroup = DispatchGroup()
 
-                outPipe.fileHandleForReading.readabilityHandler = { h in
-                    let data = h.availableData
-                    if data.isEmpty { h.readabilityHandler = nil }
-                    else { outBuf.append(data) }
-                }
-                errPipe.fileHandleForReading.readabilityHandler = { h in
-                    let data = h.availableData
-                    if data.isEmpty { h.readabilityHandler = nil }
-                    else { errBuf.append(data) }
+                func drain(fd: Int32, into buf: LineBuffer) {
+                    readGroup.enter()
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        var chunk = [UInt8](repeating: 0, count: 4096)
+                        while true {
+                            let n = Darwin.read(fd, &chunk, chunk.count)
+                            if n > 0 {
+                                buf.append(Data(chunk[0..<n]))
+                            } else if n < 0 && errno == EINTR {
+                                continue
+                            } else {
+                                break
+                            }
+                        }
+                        Darwin.close(fd)
+                        readGroup.leave()
+                    }
                 }
 
-                let handle = SystemProcessHandle(p)
-                do {
-                    try p.run()
-                    onStarted(handle)
-                    p.waitUntilExit()
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
-                    let remOut = outPipe.fileHandleForReading.readDataToEndOfFile()
-                    let remErr = errPipe.fileHandleForReading.readDataToEndOfFile()
-                    outBuf.append(remOut)
-                    errBuf.append(remErr)
-                    let stdout = outBuf.finish()
-                    let stderr = errBuf.finish()
-                    cont.resume(returning: ProcessResult(exitCode: p.terminationStatus, stdout: stdout, stderr: stderr))
-                } catch {
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
-                    cont.resume(throwing: error)
+                drain(fd: outFds[0], into: outBuf)
+                drain(fd: errFds[0], into: errBuf)
+
+                var status: Int32 = 0
+                while Darwin.waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+                handle.markFinished()
+                readGroup.wait()
+
+                let exitCode: Int32
+                if (status & 0x7f) == 0 {
+                    exitCode = (status >> 8) & 0xff
+                } else {
+                    exitCode = 128 + (status & 0x7f)
                 }
+
+                let stdout = outBuf.finish()
+                let stderr = errBuf.finish()
+                cont.resume(returning: ProcessResult(exitCode: exitCode, stdout: stdout, stderr: stderr))
             }
         }
     }
@@ -259,12 +337,15 @@ final class DownloaderManager: ObservableObject {
     private let network: DownloaderNetworkFetching
     private var promptPayload: PromptPayload?
     private var inspectTask: Task<Void, Never>?
+    private var inspectProcess: RunningProcess?
+    private var inspectGeneration = 0
     private var workerTask: Task<Void, Never>?
     private var currentItemID: UUID?
     private var currentProcess: RunningProcess?
     private var currentStagingDir: URL?
     private var cancelledIDs = Set<UUID>()
     private var batchResolvedFolders: [String: URL] = [:]
+    private var notifiedBatchKeys = Set<String>()
 
     init(
         tools: ResolvedTools? = nil,
@@ -418,8 +499,11 @@ final class DownloaderManager: ObservableObject {
     }
 
     func shutdown() {
+        inspectGeneration += 1
         inspectTask?.cancel()
         inspectTask = nil
+        inspectProcess?.terminateImmediately()
+        inspectProcess = nil
         isInspectingLink = false
         promptPayload = nil
         pendingPrompt = nil
@@ -428,7 +512,7 @@ final class DownloaderManager: ObservableObject {
         }
         workerTask?.cancel()
         workerTask = nil
-        currentProcess?.terminate()
+        currentProcess?.terminateImmediately()
         currentProcess = nil
         cleanupCurrentStaging()
         currentItemID = nil
@@ -440,7 +524,11 @@ final class DownloaderManager: ObservableObject {
     // MARK: - Inspeksi playlist/album (sebelum modal konfirmasi)
 
     private func inspectYouTubePlaylist(parsed: ParsedDownloadURL, playlistID: String, format: YouTubeFormat) {
+        inspectGeneration += 1
+        let gen = inspectGeneration
         inspectTask?.cancel()
+        inspectProcess?.terminate()
+        inspectProcess = nil
         isInspectingLink = true
         let cookies = activeCookiesPath()
         guard let ytDlp = tools.ytDlp else {
@@ -452,7 +540,12 @@ final class DownloaderManager: ObservableObject {
 
         inspectTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isInspectingLink = false }
+            defer {
+                if self.inspectGeneration == gen {
+                    self.isInspectingLink = false
+                    self.inspectProcess = nil
+                }
+            }
             do {
                 let args = CLIArgBuilder.ytDlpPlaylistInspect(url: playlistURL, cookiesPath: cookies)
                 let res = try await self.runner.run(
@@ -460,11 +553,20 @@ final class DownloaderManager: ObservableObject {
                     arguments: args,
                     onLine: { _ in },
                     onStarted: { [weak self] proc in
-                        Task { @MainActor [weak self] in self?.currentProcess = proc }
+                        Task { @MainActor [weak self] in
+                            guard let self else {
+                                proc.terminate()
+                                return
+                            }
+                            if self.inspectGeneration != gen || Task.isCancelled {
+                                proc.terminate()
+                            } else {
+                                self.inspectProcess = proc
+                            }
+                        }
                     }
                 )
-                self.currentProcess = nil
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.inspectGeneration == gen else { return }
 
                 let entries = Self.parseYouTubeFlatPlaylist(res.stdout)
                 guard res.exitCode == 0, let entries, !entries.items.isEmpty else {
@@ -477,7 +579,7 @@ final class DownloaderManager: ObservableObject {
                             format: format
                         )])
                     } else {
-                        self.inputError = "Gagal membaca playlist YouTube."
+                        self.inputError = self.friendlyCLIError("\(res.stderr)\n\(res.stdout)", platform: .youtube)
                     }
                     return
                 }
@@ -523,18 +625,26 @@ final class DownloaderManager: ObservableObject {
     }
 
     private func inspectSpotifyCollection(parsed: ParsedDownloadURL, kind: SpotifyKind, id: String) {
+        inspectGeneration += 1
+        let gen = inspectGeneration
         inspectTask?.cancel()
+        inspectProcess?.terminate()
+        inspectProcess = nil
         isInspectingLink = true
         inspectTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isInspectingLink = false }
+            defer {
+                if self.inspectGeneration == gen {
+                    self.isInspectingLink = false
+                }
+            }
             guard let meta = await self.fetchSpotifyMetadata(kind: kind, id: id, canonicalURL: parsed.canonicalURL) else {
-                if !Task.isCancelled {
+                if !Task.isCancelled && self.inspectGeneration == gen {
                     self.inputError = "Gagal baca \(kind == .album ? "album" : "playlist") Spotify (pastikan publik)."
                 }
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.inspectGeneration == gen else { return }
             let batchKey = "\(DownloadFilePlacer.sanitizedName(meta.title)) [\(UUID().uuidString.prefix(4))]"
             let folderTitle = DownloadFilePlacer.sanitizedName(meta.title)
             let queued = meta.tracks.map { track in
@@ -564,7 +674,8 @@ final class DownloaderManager: ObservableObject {
     // MARK: - Antrean & eksekusi
 
     private func enqueue(_ newItems: [DownloadItem]) {
-        items.insert(contentsOf: newItems, at: 0)
+        // Sisipkan terbalik supaya `items.last(where: { .queued })` mengambil urutan FIFO (track 1 dulu)
+        items.insert(contentsOf: newItems.reversed(), at: 0)
         // Batasi riwayat selesai/gagal agar memori tetap ringan
         var finishedSeen = 0
         items.removeAll { item in
@@ -599,8 +710,10 @@ final class DownloaderManager: ObservableObject {
         currentStagingDir = staging
 
         defer {
-            currentProcess = nil
-            currentItemID = nil
+            if currentItemID == itemID {
+                currentProcess = nil
+                currentItemID = nil
+            }
             cleanupDir(staging)
             if currentStagingDir == staging { currentStagingDir = nil }
         }
@@ -632,8 +745,14 @@ final class DownloaderManager: ObservableObject {
                 }
             }
 
-            // Untuk batch >= 4 file di subfolder, masukkan foldernya saja ke Shelf biar tidak penuh
-            if placed.count >= 4, let parent = placed.first?.deletingLastPathComponent(), parent != downloadsDirectory {
+            // Untuk playlist/album (batchKey "::"), kirim folder batch ke Shelf 1x saja agar tidak membanjiri Shelf.
+            if let batchSpec = item.batchFolderName, let sep = batchSpec.range(of: "::") {
+                let batchKey = String(batchSpec[sep.upperBound...])
+                if !notifiedBatchKeys.contains(batchKey), let parent = placed.first?.deletingLastPathComponent(), parent != downloadsDirectory {
+                    notifiedBatchKeys.insert(batchKey)
+                    onCompleted?([parent])
+                }
+            } else if placed.count >= 4, let parent = placed.first?.deletingLastPathComponent(), parent != downloadsDirectory {
                 onCompleted?([parent])
             } else {
                 onCompleted?(placed)
@@ -687,8 +806,10 @@ final class DownloaderManager: ObservableObject {
             guard let id = parsed?.spotifyID,
                   let fetched = await fetchSpotifyMetadata(kind: .track, id: id, canonicalURL: item.sourceURL),
                   let first = fetched.tracks.first else {
+                if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
                 throw DownloadError("Gagal membaca info lagu Spotify.")
             }
+            if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
             meta = first
             updateItem(item.id) {
                 $0.title = meta.title
@@ -722,12 +843,15 @@ final class DownloaderManager: ObservableObject {
         if let ffmpeg = tools.ffmpeg {
             var coverURL: URL?
             if let remoteCover = meta.coverURL, let coverData = try? await network.fetchData(from: remoteCover), !coverData.isEmpty {
+                if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
                 let c = staging.appendingPathComponent("cover.jpg")
                 try? coverData.write(to: c)
                 coverURL = c
             }
+            if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
             let ffArgs = CLIArgBuilder.ffmpegTagAudio(input: downloadedAudio, cover: coverURL, meta: meta, output: taggedURL)
             let ffRes = try await runTracked(executable: ffmpeg, arguments: ffArgs, itemID: item.id)
+            if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
             if ffRes.exitCode == 0 && FileManager.default.fileExists(atPath: taggedURL.path) {
                 finalFile = taggedURL
             }
@@ -738,6 +862,7 @@ final class DownloaderManager: ObservableObject {
             }
         }
 
+        if cancelledIDs.contains(item.id) || Task.isCancelled { return [] }
         return try placeFiles([finalFile], batchSpec: item.batchFolderName)
     }
 
@@ -776,7 +901,7 @@ final class DownloaderManager: ObservableObject {
             let gRes = try await runTracked(executable: galleryDl, arguments: gArgs, itemID: item.id)
             if cancelledIDs.contains(item.id) { return [] }
             guard gRes.exitCode == 0 else {
-                throw DownloadError(friendlyCLIError(gRes.stderr.isEmpty ? gRes.stdout : gRes.stderr, platform: .instagram))
+                throw DownloadError(friendlyCLIError("\(gRes.stderr)\n\(gRes.stdout)", platform: .instagram))
             }
             let files = collectFiles(in: gDir, allowWebp: true)
             guard !files.isEmpty else {
@@ -906,9 +1031,12 @@ final class DownloaderManager: ObservableObject {
         let firstLine = stderr
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.hasPrefix("ERROR:") }
+            .first { $0.hasPrefix("ERROR:") || $0.lowercased().contains("[error]") }
         if let firstLine {
-            return String(firstLine.replacingOccurrences(of: "ERROR:", with: "").trimmingCharacters(in: .whitespaces).prefix(90))
+            let stripped = firstLine
+                .replacingOccurrences(of: "ERROR:", with: "")
+                .trimmingCharacters(in: .whitespaces)
+            return String(stripped.prefix(90))
         }
         return "Gagal mengunduh dari \(platform.label)."
     }

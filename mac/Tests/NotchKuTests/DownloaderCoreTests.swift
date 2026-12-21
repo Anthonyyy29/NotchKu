@@ -249,4 +249,35 @@ struct DownloaderCoreTests {
         #expect(!batchNotified[0].contains("/"))
         #expect(batchPlaced[0].deletingLastPathComponent().lastPathComponent == batchNotified[0])
     }
+
+    @Test func parsesInstagramUsernamePrefixedURLs() throws {
+        let userReel = try #require(DownloadURLParser.parse("https://www.instagram.com/someuser/reel/CxYz123/"))
+        #expect(userReel.platform == .instagram)
+        #expect(userReel.instagramKind == .reel)
+        #expect(userReel.canonicalURL.absoluteString == "https://www.instagram.com/reel/CxYz123/")
+
+        let userPost = try #require(DownloadURLParser.parse("https://instagram.com/someuser/p/AbC987/?igsh=1"))
+        #expect(userPost.platform == .instagram)
+        #expect(userPost.instagramKind == .post)
+        #expect(userPost.canonicalURL.absoluteString == "https://www.instagram.com/p/AbC987/")
+    }
+
+    @Test func detectsGalleryDlAuthPhrases() {
+        #expect(CLIArgBuilder.looksLikeAuthError("[instagram][error] HttpError: '401 Unauthorized'"))
+        #expect(CLIArgBuilder.looksLikeAuthError("[instagram][error] Redirected to accounts/login"))
+        #expect(CLIArgBuilder.looksLikeAuthError("403 Forbidden"))
+        #expect(CLIArgBuilder.looksLikeAuthError("Redirected to login page"))
+    }
+
+    @Test func adaptiveTabBarFitsInsideSmallNotchForSixAndSevenTabs() {
+        for notchWidth: CGFloat in [190, 200] {
+            let available = (560.0 - 44.0 - notchWidth) / 2.0
+            for count in [5, 6, 7] {
+                let layout = ExpandedView.tabLayout(count: count, expandedWidth: 560, notchWidth: notchWidth)
+                let total = CGFloat(count) * layout.width + CGFloat(max(0, count - 1)) * layout.spacing
+                #expect(total <= available, "Overflow for count=\(count) notch=\(notchWidth): \(total) > \(available)")
+                #expect(layout.width >= 18)
+            }
+        }
+    }
 }

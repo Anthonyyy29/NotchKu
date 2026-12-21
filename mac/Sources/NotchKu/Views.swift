@@ -185,18 +185,30 @@ struct ExpandedView: View {
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var battery: BatteryManager
 
+    static func tabLayout(count: Int, expandedWidth: CGFloat, notchWidth: CGFloat) -> (width: CGFloat, spacing: CGFloat) {
+        guard count > 0 else { return (28, 6) }
+        let available = max(0, (expandedWidth - 44 - notchWidth) / 2)
+        let preferredWidth: CGFloat = count <= 5 ? 28 : (count == 6 ? 24 : 22)
+        let preferredSpacing: CGFloat = count <= 5 ? 6 : (count == 6 ? 4 : 3)
+        let needed = CGFloat(count) * preferredWidth + CGFloat(max(0, count - 1)) * preferredSpacing
+        if needed <= available {
+            return (preferredWidth, preferredSpacing)
+        }
+        let spacing: CGFloat = count >= 7 ? 2 : 3
+        let maxButtonWidth = floor((available - CGFloat(max(0, count - 1)) * spacing) / CGFloat(count))
+        return (max(18, min(preferredWidth, maxButtonWidth)), spacing)
+    }
+
     var body: some View {
         let tabCount = vm.visibleTabs.count
-        let isSmall = vm.settings.notchSize == .small
-        let tabSpacing: CGFloat = tabCount >= 7 ? (isSmall ? 2 : 3) : (tabCount == 6 ? 4 : 6)
-        let tabWidth: CGFloat = tabCount >= 7 ? (isSmall ? 21 : 22) : (tabCount == 6 ? 24 : 28)
+        let layout = Self.tabLayout(count: tabCount, expandedWidth: vm.expandedSize.width, notchWidth: vm.notchSize.width)
 
         VStack(spacing: 8) {
             HStack(spacing: 0) {
-                HStack(spacing: tabSpacing) {
+                HStack(spacing: layout.spacing) {
                     if tabCount > 1 {
                         ForEach(vm.visibleTabs, id: \.self) { tab in
-                            TabButton(tab: tab, width: tabWidth)
+                            TabButton(tab: tab, width: layout.width)
                         }
                     }
                 }
@@ -287,7 +299,9 @@ struct TabButton: View {
             hover = inside
             hoverTask?.cancel()
             // Ganti tab cukup di-hover. Ada jeda dikit biar nggak ke-ganti waktu kursor cuma lewat.
-            guard inside, settings.hoverSwitchTabs, vm.tab != tab else { return }
+            // Jangan pindah tab lewat hover kalau modal konfirmasi playlist lagi kebuka.
+            guard inside, settings.hoverSwitchTabs, vm.tab != tab,
+                  !(vm.tab == .downloader && vm.downloader.isConfirming) else { return }
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(settings.tabHoverDelay * 1_000_000_000))
                 guard !Task.isCancelled, hover else { return }
