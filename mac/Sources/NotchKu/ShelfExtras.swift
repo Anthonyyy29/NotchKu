@@ -14,6 +14,19 @@ final class DownloadsWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var known = Set<String>()
     private var checking = Set<String>()
+    private var ignored: [String: Date] = [:]
+
+    /// Abaikan file/folder tertentu untuk sementara (dipakai Media Downloader biar nggak dobel notif/Shelf)
+    func ignore(_ name: String, for seconds: TimeInterval = 15, now: Date = Date()) {
+        ignored[name] = now.addingTimeInterval(seconds)
+    }
+
+    func shouldIgnore(_ name: String, now: Date = Date()) -> Bool {
+        guard let expiry = ignored[name] else { return false }
+        if expiry > now { return true }
+        ignored.removeValue(forKey: name)
+        return false
+    }
 
     private static let partialExtensions: Set<String> = [
         "crdownload", "download", "part", "partial", "tmp", "opdownload", "filepart", "aria2",
@@ -56,8 +69,14 @@ final class DownloadsWatcher {
 
     private func scan() {
         guard let folder else { return }
+        let now = Date()
+        ignored = ignored.filter { $0.value > now }
         let names = listing(folder)
         for name in names where !known.contains(name) && !checking.contains(name) && !isPartial(name) {
+            if shouldIgnore(name, now: now) {
+                known.insert(name)
+                continue
+            }
             checking.insert(name)
             waitUntilStable(folder.appendingPathComponent(name), name: name, lastSize: -1, tries: 0)
         }
