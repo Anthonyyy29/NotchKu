@@ -60,6 +60,7 @@ make_app() { # $1 = binary, $2 = path .app tujuan
   mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
   cp "$bin" "$out/Contents/MacOS/$APP"
   cp Support/Info.plist "$out/Contents/Info.plist"
+  mkdir -p "$out/Contents/Resources/Pet" && cp Support/Pet/*.png "$out/Contents/Resources/Pet/"
   codesign --force --sign - "$out" >/dev/null 2>&1 || echo "⚠️  codesign gagal ($out), lanjut aja"
 }
 
