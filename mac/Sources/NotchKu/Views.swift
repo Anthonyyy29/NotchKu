@@ -262,6 +262,7 @@ struct ExpandedView: View {
                     case .downloader: DownloaderView()
                     case .mirror: MirrorView()
                     case .vault: VaultView()
+                    case .pet: PetRoomView()
                     }
                 }
             }

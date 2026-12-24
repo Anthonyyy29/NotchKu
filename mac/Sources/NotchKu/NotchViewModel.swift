@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable {
-        case home, shelf, clipboard, reminders, downloader, mirror, vault
+        case home, shelf, clipboard, reminders, downloader, mirror, vault, pet
 
         var icon: String {
             switch self {
@@ -15,6 +15,7 @@ final class NotchViewModel: ObservableObject {
             case .downloader: return "arrow.down.circle.fill"
             case .mirror: return "camera.fill"
             case .vault: return "lock.fill"
+            case .pet: return "pawprint.fill"
             }
         }
 
@@ -27,6 +28,7 @@ final class NotchViewModel: ObservableObject {
             case .downloader: return "Download"
             case .mirror: return "Mirror"
             case .vault: return "Vault"
+            case .pet: return "Pet"
             }
         }
     }
@@ -273,6 +275,7 @@ final class NotchViewModel: ObservableObject {
         if settings.showDownloader { tabs.append(.downloader) }
         if settings.showMirror { tabs.append(.mirror) }
         if settings.showVault { tabs.append(.vault) }
+        if settings.showPet { tabs.append(.pet) }
         return tabs
     }
 

@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let vm = NotchViewModel(settings: settings)
         vm.openSettings = { [weak settingsWindow] in settingsWindow?.show() }
 
+        settingsWindow.pet = vm.pet
+
         self.settings = settings
         self.settingsWindow = settingsWindow
         self.viewModel = vm

@@ -1,0 +1,61 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import NotchKu
+
+@MainActor
+struct PetRoomTests {
+    @Test(arguments: AppSettings.NotchSize.allCases) func furnitureFitsEverySize(_ n: AppSettings.NotchSize) {
+        let l = PetRoomLayout(size: CGSize(width: n.size.width - 44, height: n.size.height - 38 - 8 - 16 - 32))
+        #expect(l.height >= 56) // kucing tertinggi muat
+        #expect(l.door + 13 <= l.width && l.tub + 20 < l.door - 13 && l.bowl + 13 < l.ball - 8)
+    }
+
+    @Test(arguments: AppSettings.NotchSize.allCases) func eightTabsFit(_ n: AppSettings.NotchSize) {
+        let (w, s) = ExpandedView.tabLayout(count: 8, expandedWidth: n.size.width, notchWidth: 200)
+        #expect(8 * w + 7 * s <= (n.size.width - 44 - 200) / 2)
+    }
+
+    // MARK: Kucing di kamar
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func scene() -> PetRoomScene {
+        PetRoomScene(layout: PetRoomLayout(size: CGSize(width: 656, height: 132)), random: { 0.5 })
+    }
+    func cat() -> PetState { PetState(name: "Mochi", breed: .tiga, now: now) }
+    func run(_ s: PetRoomScene, _ seconds: Double, _ state: PetState) {
+        for _ in 0..<Int(seconds * 10) { s.step(0.1, state) }
+    }
+
+    @Test func walksToFurnitureBeforeActing() {
+        let s = scene(); var done = false
+        s.go(to: s.layout.bowl, then: .eat, seconds: 4) { done = true }
+        run(s, 0.3, cat()); #expect(!done && s.pose == .walk)
+        run(s, 8, cat()); #expect(done)
+    }
+
+    @Test func rubbingInRoomPetsAndLyingStaysLying() {
+        let s = scene(); s.play(.sleep, seconds: 60); run(s, 0.1, cat())
+        var pets = 0
+        for i in 0..<24 {
+            let phase = CGFloat(i % 8), x = phase < 4 ? phase * 7 : (8 - phase) * 7
+            if s.hover(CGPoint(x: s.x - 14 + x, y: 40)) { pets += 1 }
+            s.step(1 / 30, cat())
+        }
+        #expect(pets == 1 && s.pose.isLying)
+    }
+
+    @Test func stuckCatsStayPut() {
+        for change in [{ (s: inout PetState) in s.life = .dead }, { $0.life = .frozen }, { $0.needs.full = 0 }] {
+            var c = cat(); change(&c)
+            let s = scene(); run(s, 1, c); let x = s.x
+            s.go(to: s.layout.door, then: .sit, seconds: 1) { Issue.record("harusnya nggak jalan") }
+            run(s, 20, c); #expect(s.x == x)
+        }
+    }
+
+    @Test func cagedCatWaitsAtDoor() {
+        var c = cat(); c.setCaged(true); let s = scene(); run(s, 15, c)
+        #expect(s.x == CGFloat(s.layout.door - 26))
+    }
+}

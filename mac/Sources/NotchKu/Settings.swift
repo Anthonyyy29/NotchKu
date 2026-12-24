@@ -217,6 +217,7 @@ final class AppSettings: ObservableObject {
 @MainActor
 final class SettingsWindowController {
     private let settings: AppSettings
+    var pet: PetManager?
     private var window: NSWindow?
 
     init(settings: AppSettings) {
@@ -225,7 +226,7 @@ final class SettingsWindowController {
 
     func show() {
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView().environmentObject(settings))
+            let host = NSHostingController(rootView: SettingsView(pet: pet).environmentObject(settings))
             let w = NSWindow(contentViewController: host)
             w.title = "Pengaturan NotchKu"
             w.styleMask = [.titled, .closable, .miniaturizable]
@@ -240,6 +241,7 @@ final class SettingsWindowController {
 }
 
 struct SettingsView: View {
+    let pet: PetManager?
     @EnvironmentObject var s: AppSettings
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -272,6 +274,8 @@ struct SettingsView: View {
                 Text("Foto disembunyikan dan dikunci Touch ID di NotchKu, tapi file-nya tidak dienkripsi.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            if let pet { PetSettingsSection(pet: pet) }
 
             Section {
                 Stepper(value: $s.clipboardLimit, in: 5...50, step: 5) {

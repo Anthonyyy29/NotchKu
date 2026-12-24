@@ -32,6 +32,19 @@ final class PetSprites {
         (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Pet")
     }
 
+    /// Satu gambar duduk, buat milih ras (tanpa nyimpen seluruh lembarnya)
+    static func thumbnail(_ breed: PetBreed, folder: URL = PetSprites.bundledFolder) -> CGImage? {
+        let url = folder.appendingPathComponent("\(breed.rawValue).png")
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let cell = image.cropping(to: CGRect(x: 5 * grid, y: 2 * grid, width: grid, height: grid)),
+              let ctx = CGContext(data: nil, width: grid, height: grid, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cell, in: CGRect(x: 0, y: 0, width: grid, height: grid))
+        return ctx.makeImage()
+    }
+
     private let sheet: PixelGrid
 
     init?(breed: PetBreed, folder: URL = PetSprites.bundledFolder) {

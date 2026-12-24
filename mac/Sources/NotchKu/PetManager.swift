@@ -381,7 +381,7 @@ final class PetManager: ObservableObject {
     }
 }
 
-private extension PetReaction {
+extension PetReaction {
     func pose(lying: Bool) -> PetPose {
         switch self {
         case .lick: return .lick
