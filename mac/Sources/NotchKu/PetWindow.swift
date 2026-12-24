@@ -3,6 +3,17 @@ import Combine
 
 // MARK: - Kucing & bola di layar: dua panel kecil tembus klik yang ngikutin mereka
 
+/// Gambar ke berapa sejak pose ini mulai (10/detik)
+struct PetFrameClock {
+    private var pose: PetPose?
+    private var start: TimeInterval = 0
+
+    mutating func frame(_ p: PetPose, at t: TimeInterval) -> Int {
+        if p != pose { pose = p; start = t }
+        return Int((t - start) * 10)
+    }
+}
+
 @MainActor
 final class PetWindow {
     private static let catSize: CGFloat = 160
@@ -29,6 +40,7 @@ final class PetWindow {
 
     private struct Drawn: Equatable { var pose: PetPose; var frame: Int; var flip: Bool; var look: PetLook; var breed: PetBreed }
     private var drawn: Drawn?
+    private var frames = PetFrameClock()
     private var catImage: CGImage?
 
     init(pet: PetManager, notchFrame: @escaping () -> CGRect, music: @escaping () -> Bool) {
@@ -143,7 +155,7 @@ final class PetWindow {
         if pet.isOut || pet.isPeeking {
             let m = pet.motion
             let pose = pet.isPeeking ? .peek : m?.pose ?? .sit
-            let want = Drawn(pose: pose, frame: Int(time * 10), flip: m?.flip ?? false, look: state.look, breed: state.breed)
+            let want = Drawn(pose: pose, frame: frames.frame(pose, at: time), flip: m?.flip ?? false, look: state.look, breed: state.breed)
             if want != drawn {
                 drawn = want
                 catImage = sprites.image(pose, frame: want.frame, flip: want.flip, look: want.look)

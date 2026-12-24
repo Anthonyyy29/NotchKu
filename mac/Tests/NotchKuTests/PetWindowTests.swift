@@ -27,4 +27,12 @@ struct PetWindowTests {
         #expect(PetWindow.rate(visible: true, busy: false, asleep: false) == 10)
         #expect(PetWindow.rate(visible: true, busy: true, asleep: true) == 30)
     }
+
+    @Test func everyPoseStartsFromItsFirstFrame() {
+        var c = PetFrameClock()
+        #expect(c.frame(.walk, at: 7.05) == 0)
+        #expect(c.frame(.walk, at: 7.55) == 5)
+        #expect(c.frame(.peek, at: 9.2) == 0) // ngintip harus mulai dari kepala muncul
+        #expect(c.frame(.peek, at: 10.25) == 10)
+    }
 }

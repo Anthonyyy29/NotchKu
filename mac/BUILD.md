@@ -274,6 +274,19 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   Lagi rekam lalu notch ditutup → kamera tetap jalan, notch tertutup nampilin ● + durasi.
   Setting kamera disimpan di UserDefaults `cam.*`.
 
+- **Vault** (`Vault.swift`, mati dari awal): foto di `~/Library/Application Support/NotchKu/.vault/`, disembunyikan dan
+  dikunci Touch ID di app, tapi **tidak dienkripsi**. Foldernya baru dibuat waktu fiturnya dinyalain.
+- **Pet kucing** (mati dari awal, Pengaturan → Pet): kucing piksel yang tinggal di tab Pet dan bisa jalan-jalan di layar.
+  - `PetCore` (kebutuhan & keadaan), `PetMotion` (jalan, elus, bola), dan `PetMind` (emosi) murni aturan, jadi bisa dites
+    tanpa layar. `PetManager` nyambungin semuanya, `PetWindow` = panel kucing & bola, `PetRoomView` = tab kamarnya.
+  - Data: `~/Library/Application Support/NotchKu/pet.json`. Kalau rusak dipindah ke `pet.rusak-<waktu>.json`.
+  - Waktu Mac mati/tidur dihitung maks 8 jam dan nggak pernah bikin mati. Fitur dimatiin = beku.
+  - Emosi: aturan nyaring 3 tingkah, model bawaan macOS 26 (FoundationModels) milih satu; tanpa model → acak berbobot.
+  - Timer cuma jalan kalau kucing/bola di luar: 30×/detik waktu gerak, 10× diam, 4× tidur. Terukur di M5: +0% di rumah,
+    +1,1% duduk/tidur di luar, +4,1% jalan terus (persen dari satu inti).
+  - Gambar: `Support/Pet/*.png`, dibikin dari mockup di `docs/superpowers/specs/` pakai `python3 Support/Pet/make-sprites.py`
+    (butuh Chrome). `build.sh` nyalin PNG-nya ke dalam app.
+
 ### Pengaturan (`AppSettings`, semua di UserDefaults)
 `showNowPlaying`, `showCalendar`, `showShelf`, `showMirror`, `musicActivity`,
 `chargingActivity`, `notchSize`, `defaultTab`, `hoverDelay` (0,1), `collapseDelay` (0,3),
