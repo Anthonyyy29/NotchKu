@@ -16,7 +16,7 @@ struct PetManagerTests {
         let m = PetManager(file: file, clock: { [clock] in clock.now }, mind: PetMind(chooser: nil))
         m.setScreen(CGRect(x: 0, y: 0, width: 1440, height: 900), door: CGPoint(x: 720, y: 868))
         m.setEnabled(true)
-        if adopted { m.adopt(name: "Mochi", breed: .tiga) }
+        if adopted { m.adopt(name: "Mochi", breed: .tiga); m.setTraits(PetTraits()) }
         return m
     }
     func minutes(_ m: PetManager, _ n: Int) {

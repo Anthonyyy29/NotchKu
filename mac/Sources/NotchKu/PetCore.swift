@@ -33,7 +33,7 @@ struct PetNeeds: Codable, Equatable {
 enum PetLife: String, Codable { case alive, frozen, dead }
 enum PetHurt: String, Codable { case none, hurt, softening }
 enum PetHunger { case fine, hungry, weak, dying }
-enum PetCare: Equatable { case pet, feed, bathe, play, swat }
+enum PetCare: Equatable { case pet, feed, bathe, play, swat, amuse }
 
 struct PetMemory: Codable, Equatable {
     var date: Date
@@ -50,6 +50,8 @@ struct PetState: Codable, Equatable {
     private(set) var hurt = PetHurt.none
     private(set) var memories: [PetMemory] = []
 
+    /// nil = khas rasnya, jadi ikut berubah kalau rasnya diganti (dan pet.json lama tetap terbaca)
+    private var ownTraits: PetTraits?
     private var lastUpdate: Date
     /// Detik Mac menyala dengan kenyang 0
     private var starved: TimeInterval = 0
@@ -64,6 +66,11 @@ struct PetState: Codable, Equatable {
         self.breed = breed
         adopted = now
         lastUpdate = now
+    }
+
+    var traits: PetTraits {
+        get { ownTraits ?? breed.traits }
+        set { ownTraits = newValue == breed.traits ? nil : newValue }
     }
 
     var hunger: PetHunger {
@@ -84,13 +91,14 @@ struct PetState: Codable, Equatable {
         let awake = gap <= 300
         let dt = min(gap, 8 * 3600)
         let h = dt / 3600
+        let t = traits
         let sad = (needs.full < 30 ? 3.0 : 0) + (needs.clean < 30 ? 2.0 : 0)
         if needs.full == 0 { needs.love -= h }
-        needs.full -= 4 * h
-        needs.energy += (resting || !awake ? 25 : -8) * h
-        needs.clean -= 1.5 * h
-        needs.happy += (music ? 5 : 0) * h - (3 + sad) * h
-        needs.missing += 10 * h
+        needs.full -= t.hunger * h
+        needs.energy += (resting || !awake ? t.charge : -t.drain) * h
+        needs.clean -= t.dirt * h
+        needs.happy += (music ? 5 : 0) * h - (t.boredom + sad) * h
+        needs.missing += t.missing * h
         needs.clamp()
 
         if awake {
@@ -102,7 +110,7 @@ struct PetState: Codable, Equatable {
             caged = false
             return
         }
-        if hurt == .none, needs.missing >= 90 || cagedFor > 2 * 3600 {
+        if hurt == .none, needs.missing >= t.hurtAt || cagedFor > 2 * 3600 {
             hurt = .hurt
             cagedFor = 0
         }
@@ -124,6 +132,7 @@ struct PetState: Codable, Equatable {
             needs.missing -= 30
         case .feed:
             needs.full += 40
+            needs.happy += 10 * max(0, traits[.greedy])
             starved = 0
         case .bathe:
             needs.clean = 100
@@ -140,8 +149,12 @@ struct PetState: Codable, Equatable {
             needs.energy -= 2
             swats += 1
             if swats % 6 == 0 { needs.clean -= 5 }
+        case .amuse:
+            guard hunger != .dying else { return false }
+            needs.happy += 5
+            needs.energy -= 3
         }
-        if c != .swat { gainLove(at: now) }
+        if c != .swat, c != .amuse { gainLove(at: now) }
         needs.clamp()
         return true
     }

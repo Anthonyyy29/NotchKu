@@ -4,7 +4,12 @@ import Testing
 
 struct PetCoreTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-    func cat() -> PetState { PetState(name: "Mochi", breed: .tiga, now: t0) }
+    /// Kucing biasa (semua sifat 0)
+    func cat() -> PetState {
+        var s = PetState(name: "Mochi", breed: .tiga, now: t0)
+        s.traits = PetTraits()
+        return s
+    }
     /// Mac menyala: maju per menit
     func awake(_ s: inout PetState, from: Date, hours: Double, resting: Bool = false) -> Date {
         var t = from

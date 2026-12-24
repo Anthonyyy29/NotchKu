@@ -147,6 +147,13 @@ final class PetManager: ObservableObject {
         save()
     }
 
+    func setTraits(_ t: PetTraits) {
+        guard state != nil else { return }
+        advance() // jam yang sudah lewat dihitung pakai sifat yang lama
+        state?.traits = t
+        save()
+    }
+
     // MARK: Rawat
 
     func feed() { if care(.feed) { react(.fed) } }
