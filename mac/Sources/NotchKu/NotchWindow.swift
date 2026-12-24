@@ -80,6 +80,7 @@ final class NotchController {
     private var timer: Timer?
     private var insideTicks = 0
     private var outsideTicks = 0
+    private var petWindow: PetWindow?
 
     init(vm: NotchViewModel) {
         self.vm = vm
@@ -108,6 +109,8 @@ final class NotchController {
 
         layoutPanel()
         panel.orderFrontRegardless()
+        petWindow = PetWindow(pet: vm.pet, notchFrame: { [weak self] in self?.bodyFrame ?? .zero },
+                              music: { [weak vm] in vm?.nowPlaying.isPlaying ?? false })
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -216,19 +219,26 @@ final class NotchController {
         let h = NotchViewModel.maxExpandedSize.height + 40
         let f = screen.frame
         panel.setFrame(NSRect(x: f.midX - w / 2, y: f.maxY - h, width: w, height: h), display: true)
+        vm.pet.setScreen(screen.visibleFrame, door: CGPoint(x: f.midX, y: f.maxY - vm.notchSize.height))
+    }
+
+    /// Bagian hitamnya notch sekarang (kebuka / ketutup)
+    private var bodyFrame: NSRect {
+        let f = screen.frame
+        let size = vm.isExpanded ? vm.expandedSize : vm.closedBodySize
+        let centerX = f.midX + (vm.isExpanded ? 0 : vm.closedOffsetX)
+        return NSRect(x: centerX - size.width / 2, y: f.maxY - size.height, width: size.width, height: size.height)
     }
 
     private func tick() {
         let mouse = NSEvent.mouseLocation
-        let f = screen.frame
-        let size = vm.isExpanded ? vm.expandedSize : vm.closedBodySize
+        let body = bodyFrame
         let padX: CGFloat = vm.isExpanded ? 12 : 10
         let padY: CGFloat = vm.isExpanded ? 12 : 6
-        let centerX = f.midX + (vm.isExpanded ? 0 : vm.closedOffsetX)
-        let hit = NSRect(x: centerX - size.width / 2 - padX,
-                         y: f.maxY - size.height - padY,
-                         width: size.width + padX * 2,
-                         height: size.height + padY + 2)
+        let hit = NSRect(x: body.minX - padX,
+                         y: body.minY - padY,
+                         width: body.width + padX * 2,
+                         height: body.height + padY + 2)
         let inside = hit.contains(mouse)
 
         if panel.ignoresMouseEvents == inside {
@@ -248,11 +258,14 @@ final class NotchController {
         let openTicks = max(1, Int((vm.settings.hoverDelay * 60).rounded()))
         let closeTicks = max(1, Int((vm.settings.collapseDelay * 60).rounded()))
 
+        // Kucing / bola lagi diseret ke notch → itu pintu rumahnya, bukan mau buka panel
+        if vm.pet.isDragging && (!vm.isExpanded || vm.isCollapsing) { return }
+
         if vm.isCollapsing && inside {
             vm.setExpanded(true) // kursor balik lagi pas lagi nutup → batalin
         } else if !vm.isExpanded && inside && insideTicks >= openTicks {
             vm.setExpanded(true)
-        } else if vm.isExpanded && !inside && outsideTicks >= closeTicks && !mouseDown && !vm.vault.isAuthenticating && !vm.shouldHoldOpenForDownloader && !vm.pet.isEditingName {
+        } else if vm.isExpanded && !inside && outsideTicks >= closeTicks && (!mouseDown || vm.pet.isDragging) && !vm.vault.isAuthenticating && !vm.shouldHoldOpenForDownloader && !vm.pet.isEditingName {
             vm.setExpanded(false)
         }
     }

@@ -173,6 +173,11 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] on in on ? self?.vault.activate() : self?.vault.lock() }
             .store(in: &cancellables)
 
+        pet.$isDragging
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
         settings.$petStaysHome
             .sink { [weak self] on in self?.pet.staysHome = on }
             .store(in: &cancellables)
@@ -306,6 +311,15 @@ final class NotchViewModel: ObservableObject {
 
     /// Seberapa jauh pulau melebar ke kiri & kanan dari notch waktu nutup
     var closedInsets: (left: CGFloat, right: CGFloat) {
+        Self.insetsWithDoor(activityInsets, open: pet.isDragging)
+    }
+
+    /// Kucing / bola lagi diseret → notch melebar dikit kayak pintu
+    nonisolated static func insetsWithDoor(_ i: (left: CGFloat, right: CGFloat), open: Bool) -> (left: CGFloat, right: CGFloat) {
+        open ? (max(34, i.left), max(34, i.right)) : i
+    }
+
+    private var activityInsets: (left: CGFloat, right: CGFloat) {
         switch activity {
         case .none: return (0, 0)
         case .music where lyricsReady: return lyrics.islandInsets
