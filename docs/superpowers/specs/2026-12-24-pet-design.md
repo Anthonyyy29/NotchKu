@@ -3,6 +3,8 @@
 Contoh yang sudah disetujui user (buka di browser):
 - `2026-12-24-pet-mockup.html`: 8 ras, gerakan, dan cara mengelus.
 - `2026-12-24-pet-rumah-mockup.html`: rumah (pakai **A, kamar penuh**, saran Claude yang tidak dikoreksi user), bola, dan keadaan khusus.
+- Contoh interaktif karakter dan mainan (halaman pribadi user, disetujui 24 Des 2026): slider, template, tiang garukan, 3 mainan baru.
+
 Tanda **(usul)** = diputuskan Claude, belum dibahas langsung dengan user.
 
 ## Kenapa
@@ -30,10 +32,28 @@ waktu ke waktu. Notch adalah rumahnya.
 - 8 ras, bentuknya beda-beda: Oren, Belang tiga, Kampung, Siam, Tuxedo, Scottish Fold, Persia, Sphynx.
 - Pertama kali fitur dinyalakan, user mengadopsi: pilih ras dan beri nama. Ras bisa diganti di Pengaturan
   tanpa menghapus parameter dan ingatan. Umur dihitung sejak adopsi.
-- Sifat semua kucing: sok cuek tapi sebenarnya manja.
-- 22 gerakan: 21 dari mockup pertama ditambah **berburu** (merunduk, pantat goyang, mata melotot ke bola).
+- Sifatnya diatur sendiri, lihat **Karakter**.
+- 23 gerakan: 21 dari mockup pertama, **berburu** (merunduk, pantat goyang, mata melotot ke bola), dan **menggaruk**
+  (berdiri, dua cakar bergantian menarik ke bawah; dipakai di tiang dan untuk tongkat bulu).
 - Tampilan keadaan: kotor (noda), sekarat (pucat, terbaring), beku (balok es), dikurung (pintu berjeruji dan
   digembok), mati (arwah kucing dengan halo). Semuanya ada di mockup rumah.
+
+## Karakter
+Enam slider −100…100 di Pengaturan, 0 = kucing biasa. `t` = nilai / 100.
+
+| Slider | Yang berubah |
+|---|---|
+| Cuek – Manja | kangen naik 10·2^t per jam; mencari kamu di kangen 70 − 20t; sabar di samping kursor 20·2^t detik; mencari lagi setelah 10·3^−t menit. Habis dielus: > ⅓ ikut kursor, < −⅓ pergi |
+| Mager – Energik | energi terisi 25·2^t dan berkurang 8·2^−t per jam; capek main setelah 6·2^t tepukan; makin energik makin sering lari berputar-putar, makin mager makin sering tidur |
+| Susah makan – Rakus | lapar 4·1,5^t per jam; rakus menunggu di mangkuk kalau kenyang < 30 + 40t, dan makan menambah senang 10t |
+| Jorok – Rapi | kotor 1,5·2^−t per jam; rapi sering menjilat, jorok sering menggaruk badan dan ngambek dimandikan |
+| Kalem – Usil | bosan 3·2^t per jam; t > 0,1 → menerkam kursor tiap 5/t menit selama dia di luar, tidak pernah waktu kamu mengetik; lebih sering menggaruk tiang |
+| Ngambekan – Pemaaf | sakit hati di kangen 90 + 15t; membelakangi kamu 10·2^−t detik |
+
+- **Template:** Khas rasnya, Biasa, Manja, Cuek, Energik, Mager, Rakus, Usil. Slider digeser dari template = "Atur sendiri".
+- **Khas rasnya** adalah bawaan, juga untuk kucing yang sudah diadopsi, dan ikut berubah kalau rasnya diganti.
+- Slider dilepas atau template dipilih → kalau bisa, dia langsung memperlihatkan sifat itu di layar. Parameternya tidak diubah.
+- Angka di bawah tiap slider adalah angka yang benar-benar dipakai.
 
 ## Perilaku di layar
 - Jalan ke segala arah di layar yang ada notch-nya, lalu berhenti untuk duduk, menguap, menjilat, atau tidur.
@@ -51,14 +71,21 @@ waktu ke waktu. Notch adalah rumahnya.
   pulang dan tinggal minimal 30 menit walaupun kangen. Dilepas di tempat lain = mendarat, lanjut jalan.
 - **Kangen ≥ 70:** kalau di rumah, dia mengintip lalu keluar sendiri; duduk di samping kursor (tidak di bawahnya).
   Tidak digubris 20 detik → ngambek sebentar lalu pergi.
-- **Bola:** diseret dari kamar ke layar, bisa dilempar, menggelinding, dan memantul di pinggir layar.
-  - Dia lari keluar lewat pintu, mengejar, berburu, lalu menepuk bola. Setelah 6 tepukan dia capek dan berguling;
-    bola disentuh user lagi → main lagi.
-  - Bola ditahan user → dia mengikuti dan menunggu di dekatnya. Bola dimasukkan ke notch → dia ikut pulang.
-  - Kucing pulang (dipanggil, dirawat, dikurung, diseret) → bola tetap di layar. Diambil lagi dengan diseret ke notch
-    atau menekan tempat bola di kamar.
-  - Dikurung → bola bisa keluar, dia tidak. Beku, sekarat, atau mati → bola tidak bisa diambil.
-  - Yang bisa diklik hanya bolanya, area di sekitarnya tembus.
+- **Mainan:** diseret dari kamar ke layar. Satu mainan di luar sekaligus; mengambil yang lain mengembalikan yang tadi.
+
+  | Mainan | Yang terjadi |
+  |---|---|
+  | Bola | bisa dilempar, menggelinding, memantul. Dia mengejar, berburu, lalu menepuk |
+  | Tikus putar | lari sendiri dan belok-belok; ditangkap, ditahan sebentar, lalu lepas dan kabur lagi |
+  | Tongkat bulu | selama dipegang, bulunya mengayun ikut kursor; dia berdiri menepuk atau menerkam. Dilepas → tergeletak |
+  | Kardus | dia loncat masuk, duduk, ngumpet tinggal mata, nongol kalau kursor mendekat, kadang tidur, lalu keluar. Kardusnya bisa diangkat bersama dia |
+
+  - Dia lari keluar lewat pintu. Setelah 6 tepukan (tergantung sifat) dia capek dan berguling; mainannya dipegang lagi → main lagi.
+  - Bola atau tikus ditahan user → dia menunggu di dekatnya. Mainan dimasukkan ke notch → dia ikut pulang.
+  - **Mainan tidak pernah hilang sendiri.** Kucing pulang (dipanggil, dirawat, dikurung, diseret) → mainan tetap di layar.
+    Diambil lagi dengan diseret ke notch atau menekan tempat kosongnya di kamar.
+  - Dikurung → mainan bisa keluar, dia tidak. Beku, sekarat, atau mati → mainan tidak bisa diambil.
+  - Yang bisa diklik hanya mainannya, area di sekitarnya tembus. Waktu dia menerkam kursor, klik tetap tembus.
 - User sedang mengetik (tombol terakhir < 3 detik lalu) → tidak mendekati kursor.
 - App fullscreen → kucing tidak tampil.
 
@@ -68,35 +95,38 @@ waktu ke waktu. Notch adalah rumahnya.
 │ Mochi  Kenyang▓▓ Energi▓▓ Bersih▓▓ Senang▓▓ Kangen▓ Sayang▓▓   │
 │                                            [Kurung] [Bekukan]  │
 │ ┌────────────────────────────────────────────────────────────┐ │
-│ │ kasur  tiang   mangkuk   bola      bak mandi        pintu  │ │
+│ │ kasur tiang mangkuk tikus bola tongkat bak kardus  pintu   │ │
 │ └────────────────────────────────────────────────────────────┘ │
 └────────────────────────────────────────────────────────────────┘
 ```
 - Kondisi dan tombol ada di satu baris tipis di atas kamar.
 - Selama energinya belum penuh dia tidur di kasur, juga begitu notch dibuka. Bangun kalau dirawat, disuruh keluar, atau
   energinya penuh. Yang dikurung tetap menunggu di pintu, yang lesu tetap rebahan.
-- Perabot adalah tombolnya: mangkuk = makan, bola = main (tekan) atau diseret keluar, bak = mandi, kasur = tidur,
-  pintu = keluar atau pulang. Nama tindakannya muncul saat di-hover dan terbaca VoiceOver.
+- Perabot adalah tombolnya: mangkuk = makan, mainan = main (tekan) atau diseret keluar, bak = mandi, kasur = tidur,
+  tiang = menggaruk, pintu = keluar atau pulang. Nama tindakannya muncul saat di-hover dan terbaca VoiceOver.
 - Kucing berjalan ke perabot dulu, baru melakukan tindakannya. Bisa dielus dan diseret keluar dari kamar.
+- Tiang garukan juga dipakai sendiri: habis bangun tidur dan sesekali waktu santai. Kadang dia masuk kardusnya.
 - Parameter yang buruk berwarna oranye. Siang dan malam di jendela mengikuti jam Mac.
 - Tab muncul hanya kalau fitur pet nyala. Makanan gratis dan tidak terbatas (usul).
 
 ## Parameter (0–100, angka usul)
 Dihitung selama Mac menyala. Selisih waktu saat Mac tidur, mati, atau app tertutup dihitung **maksimal 8 jam**.
 
+Angka "berubah sendiri" di bawah untuk kucing biasa; sifatnya mengubah angka itu (lihat **Karakter**).
+
 | Parameter | Berubah sendiri | Karena user |
 |---|---|---|
 | Kenyang | −4/jam | makan +40 |
-| Energi | −8/jam di luar, +25/jam tidur | main −10, tiap tepukan bola −2 |
-| Bersih | −1,5/jam | mandi → 100, main −5, bola di luar −5 per 6 tepukan |
-| Senang | −3/jam; tambah −3 kalau kenyang < 30, −2 kalau bersih < 30 | elus +10, main di kamar +15, tiap tepukan bola +3, musik +5/jam |
-| Kangen (tinggi = buruk) | +10/jam | elus −30, main −20, tiap tepukan bola −4 |
+| Energi | −8/jam di luar, +25/jam tidur | main −10, tiap tepukan mainan −2, menggaruk tiang atau masuk kardus −3 |
+| Bersih | −1,5/jam | mandi → 100, main −5, di luar −5 per 6 tepukan |
+| Senang | −3/jam; tambah −3 kalau kenyang < 30, −2 kalau bersih < 30 | elus +10, main di kamar +15, tiap tepukan mainan +3, menggaruk tiang atau masuk kardus +5, musik +5/jam |
+| Kangen (tinggi = buruk) | +10/jam | elus −30, main −20, tiap tepukan mainan −4 |
 | Sayang | −1/jam hanya kalau kenyang 0 | elus/makan/mandi/main +1, maks +5 per hari |
 
 Efek elus dihitung maksimal sekali per menit.
 
 **Terluka:** terjadi kalau kangen ≥ 90 atau dikurung user > 2 jam. Elusan pertama → dia membelakangi kamu
-10 detik; elusan berikutnya → luluh dan statusnya hilang. Ini aturan pasti, bukan pilihan model.
+10 detik (keduanya tergantung sifat); elusan berikutnya → luluh dan statusnya hilang. Ini aturan pasti, bukan pilihan model.
 
 ## Keadaan khusus
 - **Kurung:** user mengunci dan membukanya. Dia tidak bisa keluar; parameter tetap jalan.
@@ -129,7 +159,7 @@ dengan 3 pilihan tersaring hasilnya masuk akal kecuali untuk rasa terluka, karen
 Sekitar 0,5 detik per keputusan; memori naik ±1,7 GB saat dipakai terus, lalu kembali.
 
 ## Pengaturan
-- Pet nyala/mati (default mati, karena kucingnya bisa mati) (usul), ganti ras dan nama.
+- Pet nyala/mati (default mati, karena kucingnya bisa mati) (usul), ganti ras dan nama, template dan enam slider karakter.
 - "Jangan keluar sendiri" dan "Pakai model untuk emosi" (default nyala).
 
 ## Approaches
@@ -143,6 +173,7 @@ Sekitar 0,5 detik per keputusan; memori naik ±1,7 GB saat dipakai terus, lalu k
   Target tambahan CPU rata-rata < 5% satu inti saat jalan dan ±0% saat di rumah (usul, diukur setelah jadi).
 - Tanpa izin macOS baru dan tanpa data keluar dari Mac.
 - Data di `~/Library/Application Support/NotchKu/pet.json`, ditulis atomik. File rusak disisihkan, tidak ditimpa.
+  File dari versi sebelum ada karakter harus tetap terbaca, kucingnya tidak boleh hilang.
 
 ## Terserah builder
 - Kucing hidup di panel transparan kecil sendiri yang mengikuti dia, di bawah level panel notch. Klik hanya diterima
@@ -153,6 +184,6 @@ Sekitar 0,5 detik per keputusan; memori naik ±1,7 GB saat dipakai terus, lalu k
 
 ## Selesai kalau
 - Tes otomatis lolos untuk: penurunan parameter, batas 8 jam, urutan sampai mati, Mac mati tidak membunuh, beku,
-  kurung, hidup lagi, terluka, elus vs sekali lewat, bola (lempar, 6 tepukan, pulang, dikurung), serta cadangan saat model gagal atau terlambat.
+  kurung, hidup lagi, terluka, elus vs sekali lewat, mainan (lempar, tepukan sampai capek, pulang, dikurung, tidak hilang sendiri), karakter (angka, file lama, ikut ras), serta cadangan saat model gagal atau terlambat.
 - Dicoba di app: elus, seret pulang, lempar bola, keluar sendiri, klik di sebelah kucing tembus ke app di belakangnya.
 - Beban CPU diukur dan dilaporkan.
