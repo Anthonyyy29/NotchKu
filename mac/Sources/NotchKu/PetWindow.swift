@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-// MARK: - Kucing & bola di layar: dua panel kecil tembus klik yang ngikutin mereka
+// MARK: - Kucing & mainan di layar: dua panel kecil tembus klik yang ngikutin mereka
 
 /// Gambar ke berapa sejak pose ini mulai (10/detik)
 struct PetFrameClock {
@@ -17,7 +17,7 @@ struct PetFrameClock {
 @MainActor
 final class PetWindow {
     private static let catSize: CGFloat = 160
-    private static let ballSize: CGFloat = 26
+    private static let toySize = CGFloat(PetToyArt.grid) * 2
     /// Kaki kucing ada di baris 69 dari 80
     private static let feet: CGFloat = 22
     /// Di bawah panel notch, biar dia kelihatan keluar dari balik notch
@@ -28,7 +28,10 @@ final class PetWindow {
     private let notchFrame: () -> CGRect
     private let music: () -> Bool
     private lazy var catPanel = PetPanel(size: Self.catSize) { [weak self] in self?.pet.grabCat(at: NSEvent.mouseLocation) }
-    private lazy var ballPanel = PetPanel(size: Self.ballSize) { [weak self] in self?.pet.grabToy(.ball, at: NSEvent.mouseLocation) }
+    private lazy var toyPanel = PetPanel(size: Self.toySize) { [weak self] in
+        guard let self, let toy = self.pet.motion?.toy else { return }
+        self.pet.grabToy(toy.kind, at: NSEvent.mouseLocation)
+    }
 
     private var timer: Timer?
     private var currentRate = 0.0
@@ -38,10 +41,15 @@ final class PetWindow {
     private var screenAsleep = false
     private var cancellables = Set<AnyCancellable>()
 
-    private struct Drawn: Equatable { var pose: PetPose; var frame: Int; var flip: Bool; var look: PetLook; var breed: PetBreed }
+    /// `duck` ada = dia di dalam kardus
+    private struct Drawn: Equatable { var pose: PetPose; var frame: Int; var flip: Bool; var look: PetLook; var breed: PetBreed; var duck: Int? }
     private var drawn: Drawn?
     private var frames = PetFrameClock()
     private var catImage: CGImage?
+    private var drawnToy: PetToyLook?
+    /// Yang menentukan siapa di depan. `cat` = kucingnya kelihatan & lagi nggak diangkat
+    private struct Stack: Equatable { var behind, held, cat: Bool }
+    private var stack: Stack?
 
     init(pet: PetManager, notchFrame: @escaping () -> CGRect, music: @escaping () -> Bool) {
         self.pet = pet
@@ -79,8 +87,6 @@ final class PetWindow {
         return bytes[y * image.bytesPerRow + x * 4 + 3] > 60
     }
 
-    private var ballOut: Bool { pet.motion?.toy != nil }
-
     private func refresh() {
         let on = pet.isEnabled && pet.state != nil
         if on, minuteTimer == nil {
@@ -100,13 +106,13 @@ final class PetWindow {
     }
 
     private func retime() {
-        let visible = pet.isEnabled && !screenAsleep && (pet.isOut || pet.isPeeking || pet.isDragging || ballOut)
+        let visible = pet.isEnabled && !screenAsleep && (pet.isOut || pet.isPeeking || pet.isDragging || pet.motion?.toy != nil)
         var busy = pet.isDragging || pet.isPeeking
         var asleep = false
         if let m = pet.motion {
             let mouse = NSEvent.mouseLocation
-            let ballMoves = m.toy.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 || (pet.isOut && !$0.done) } ?? false
-            busy = busy || ballMoves || (pet.isOut && ([.walk, .run, .pounce].contains(m.pose) || m.isPetting
+            let toyMoves = m.toy.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 } ?? false
+            busy = busy || toyMoves || (pet.isOut && ([.walk, .run, .pounce].contains(m.pose) || m.isPlaying || m.isPetting
                 || hypot(mouse.x - m.pos.x, mouse.y - m.pos.y - 50) < 150))
             asleep = m.pose == .sleep || !pet.isOut
         }
@@ -155,10 +161,11 @@ final class PetWindow {
         if pet.isOut || pet.isPeeking {
             let m = pet.motion
             let pose = pet.isPeeking ? .peek : m?.pose ?? .sit
-            let want = Drawn(pose: pose, frame: frames.frame(pose, at: time), flip: m?.flip ?? false, look: state.look, breed: state.breed)
+            let want = Drawn(pose: pose, frame: frames.frame(pose, at: time), flip: m?.flip ?? false, look: state.look, breed: state.breed, duck: m?.stay?.duck)
             if want != drawn {
                 drawn = want
-                catImage = sprites.image(pose, frame: want.frame, flip: want.flip, look: want.look)
+                catImage = want.duck.map { sprites.boxed(pose, frame: want.frame, flip: want.flip, look: want.look, duck: $0) }
+                    ?? sprites.image(pose, frame: want.frame, flip: want.flip, look: want.look)
                 catPanel.show(catImage)
             }
             if pet.isPeeking {
@@ -169,7 +176,7 @@ final class PetWindow {
                 catPanel.move(to: CGPoint(x: m.pos.x - Self.catSize / 2, y: m.pos.y - Self.feet))
             }
             let local = CGPoint(x: mouse.x - catPanel.frame.minX, y: mouse.y - catPanel.frame.minY)
-            let grab = pet.isOut && catImage.map { Self.isDrawn($0, at: local, panel: Self.catSize) } == true
+            let grab = pet.isOut && m?.passesClicks != true && catImage.map { Self.isDrawn($0, at: local, panel: Self.catSize) } == true
             catPanel.setGrabbable(grab)
             catPanel.setLevel(m?.dragged == true ? Self.dragLevel : Self.level)
             catPanel.appear()
@@ -178,21 +185,35 @@ final class PetWindow {
             drawn = nil
         }
 
-        if let ball = pet.motion?.toy {
-            ballPanel.showBall(angle: ball.angle)
-            ballPanel.move(to: CGPoint(x: ball.pos.x - Self.ballSize / 2, y: ball.pos.y - Self.ballSize / 2))
-            ballPanel.setGrabbable(hypot(mouse.x - ball.pos.x, mouse.y - ball.pos.y) <= Self.ballSize / 2)
-            ballPanel.setLevel(ball.held ? Self.dragLevel : Self.level)
-            ballPanel.appear()
+        // di dalam kardus → kardusnya sudah ada di gambar kucingnya
+        if let toy = pet.motion?.toy, pet.motion?.stay == nil {
+            let look = toy.look(at: time)
+            if look != drawnToy {
+                drawnToy = look
+                toyPanel.show(PetToyArt.image(look))
+            }
+            toyPanel.turn(toy.angle, scale: toy.kind == .ball ? 1.3 : 1)
+            toyPanel.move(to: CGPoint(x: toy.anchor.x - Self.toySize / 2, y: toy.anchor.y - Self.toySize / 2))
+            toyPanel.setGrabbable(toy.held || toy.grip.contains(mouse))
+            toyPanel.setLevel(toy.held ? Self.dragLevel : Self.level)
+            toyPanel.appear()
+            // kardus di belakang kucing, mainan lain di depannya
+            let now = Stack(behind: toy.kind == .box, held: toy.held, cat: catPanel.isVisible && pet.motion?.dragged != true)
+            if now != stack {
+                stack = now
+                if now.cat, !now.held { toyPanel.order(now.behind ? .below : .above, relativeTo: catPanel.windowNumber) }
+            }
         } else {
-            ballPanel.vanish()
+            toyPanel.vanish()
+            stack = nil
         }
     }
 
     private func hide() {
         catPanel.vanish()
-        ballPanel.vanish()
+        toyPanel.vanish()
         drawn = nil
+        stack = nil
     }
 }
 
@@ -235,11 +256,9 @@ private final class PetPanel: NSPanel {
 
     func show(_ image: CGImage?) { still { art.contents = image } }
 
-    func showBall(angle: CGFloat) {
-        still {
-            if art.contents == nil { art.contents = Self.ballImage }
-            art.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        }
+    func turn(_ angle: CGFloat, scale: CGFloat) {
+        let t = CGAffineTransform(rotationAngle: angle).scaledBy(x: scale, y: scale)
+        if art.affineTransform() != t { still { art.setAffineTransform(t) } }
     }
 
     func move(to p: CGPoint) { if frame.origin != p { setFrameOrigin(p) } }
@@ -247,22 +266,6 @@ private final class PetPanel: NSPanel {
     func setLevel(_ l: NSWindow.Level) { if level != l { level = l } }
     func appear() { if !isVisible { orderFrontRegardless() } }
     func vanish() { if isVisible { orderOut(nil) } }
-
-    /// Bola 10×10 piksel dari contoh
-    private static let ballImage: CGImage? = {
-        guard let c = CGContext(data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        func q(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ rgb: Int) {
-            c.setFillColor(CGColor(srgbRed: CGFloat(rgb >> 16 & 255) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
-                                   blue: CGFloat(rgb & 255) / 255, alpha: 1))
-            c.fill(CGRect(x: x, y: 10 - y - h, width: w, height: h))
-        }
-        q(3, 0, 4, 10, 0x7c2438); q(1, 1, 8, 8, 0x7c2438); q(0, 3, 10, 4, 0x7c2438)
-        q(3, 1, 4, 8, 0xd9536a); q(2, 2, 6, 6, 0xd9536a); q(1, 3, 8, 4, 0xd9536a)
-        q(3, 3, 4, 1, 0xa93349); q(4, 5, 4, 1, 0xa93349); q(3, 2, 2, 1, 0xf09aa8)
-        return c.makeImage()
-    }()
 }
 
 /// Seret mulai setelah 4 pt; klik biasa nggak ngapa-ngapain

@@ -113,8 +113,9 @@ struct PetToy {
         case .wand:
             pos = pos.clamped(to: area)
         case .box: // dilepas ketinggian → jatuh sampai bisa dijangkau
+            vel.dy = pos.y > area.maxY ? -440 : 0
             pos = CGPoint(x: min(area.maxX, max(area.minX, pos.x)),
-                          y: pos.y > area.maxY ? max(area.maxY, pos.y - 440 * dt) : max(area.minY, pos.y))
+                          y: vel.dy < 0 ? max(area.maxY, pos.y + vel.dy * dt) : max(area.minY, pos.y))
         }
     }
 

@@ -333,7 +333,9 @@ struct PetManagerTests {
         if kind == .box { #expect(m.motion?.stay != nil) }
         switch how {
         case "dikurung": m.setCaged(true)
-        case "diseret": m.grabCat(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        case "diseret":
+            m.grabCat(at: CGPoint(x: m.motion!.pos.x, y: m.motion!.pos.y + 50)) // badannya, bukan dinding kardusnya
+            m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
         default: m.callHome(); frames(m, 15)
         }
         #expect(!m.isOut && m.motion?.toy?.kind == kind && m.motion?.toy?.held == false)
@@ -361,6 +363,17 @@ struct PetManagerTests {
         #expect(m.motion?.stay != nil && m.motion?.pos.x == 900)
         m.drop(at: CGPoint(x: 900, y: 500), inNotch: false); frames(m, 1)
         #expect(m.motion?.stay != nil)
+    }
+
+    /// Di layar: bagian kardusnya yang diseret → kardusnya, badannya yang diseret → dia
+    @Test func draggingTheBoxWallLiftsTheBoxNotTheCat() {
+        let m = manager(); putOut(m, .box); frames(m, 6)
+        let base = m.motion!.toy!.pos
+        m.grabCat(at: CGPoint(x: base.x, y: base.y + 10)); frames(m, 0.2)
+        #expect(m.motion?.toy?.held == true && m.motion?.dragged == false && m.motion?.stay != nil)
+        m.drop(at: desk, inNotch: false); frames(m, 1)
+        m.grabCat(at: CGPoint(x: desk.x, y: desk.y + 60)); frames(m, 0.2)
+        #expect(m.motion?.dragged == true && m.motion?.stay == nil && m.motion?.toy?.held == false)
     }
 
     @Test func wandBringsHimOutWhileStillHeld() {

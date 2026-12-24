@@ -86,6 +86,8 @@ struct PetMotion {
 
     var bodyRect: CGRect { CGRect(x: pos.x - 52, y: pos.y, width: 104, height: 112) }
     var isPetting: Bool { petUntil != nil }
+    /// Lagi menerkam kursor → jangan sampai menghalangi klik
+    var passesClicks: Bool { goal == .prank }
     private var walkArea: CGRect {
         CGRect(x: bounds.minX + 52, y: bounds.minY + 4, width: max(1, bounds.width - 104), height: max(1, bounds.height - 116))
     }

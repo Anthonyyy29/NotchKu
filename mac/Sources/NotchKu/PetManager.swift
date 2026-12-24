@@ -328,6 +328,8 @@ final class PetManager: ObservableObject {
     // MARK: Seret
 
     func grabCat(at p: CGPoint) {
+        // yang kena dinding kardusnya → kardusnya yang keangkat, dia ikut di dalam
+        if motion?.stay != nil, let box = motion?.toy, p.y < box.pos.y + 28 { return grabToy(.box, at: p) }
         guard canLeave || (isOut && state?.life == .alive) else { return }
         interrupt()
         isPeeking = false

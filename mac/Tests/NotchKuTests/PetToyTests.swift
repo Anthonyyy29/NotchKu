@@ -238,6 +238,24 @@ struct PetToyTests {
         }
     }
 
+    /// Dia menerkam kursor → klikmu harus tetap sampai ke app di bawahnya
+    @Test func clicksPassThroughWhileHePouncesOnTheCursor() {
+        var t = PetTraits(); t.cheeky = 100
+        var m = cat(t); #expect(!m.passesClicks)
+        m.goal = .prank; #expect(m.passesClicks)
+        run(&m, 20, PetInput(cursor: CGPoint(x: 1000, y: 500)))
+        #expect(!m.passesClicks)
+    }
+
+    /// Jendelanya cuma menggambar halus kalau mainannya bilang lagi bergerak
+    @Test func aFallingBoxCountsAsMoving() {
+        var box = PetToy(.box, at: CGPoint(x: 700, y: 890))
+        box.move(1 / 30, in: Self.screen, chased: false, random: { 0.5 })
+        #expect(box.vel.dy < 0)
+        for _ in 0..<60 { box.move(1 / 30, in: Self.screen, chased: false, random: { 0.5 }) }
+        #expect(box.vel == .zero && box.pos.y == 782)
+    }
+
     @Test func neverPouncesWhileYouType() {
         var t = PetTraits(); t.cheeky = 100
         var m = cat(t); m.goal = .prank
