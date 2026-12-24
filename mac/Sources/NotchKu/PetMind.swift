@@ -65,15 +65,24 @@ final class PetMind {
     }
 
     static func options(_ e: PetEvent, _ s: PetState, lying: Bool) -> [PetReaction] {
+        // sifat yang kuat (lewat sepertiga) menang atas keadaannya
+        let strong = 1.0 / 3, clingy = s.traits[.clingy], neat = s.traits[.neat]
         switch e {
         case .returned:
             if s.needs.missing >= 70 { return [.approach, .roll, .sit] }
             return s.needs.missing < 30 ? [.sit, .yawn, .lick] : [.approach, .stretch, .sit]
         case .petted:
             if lying { return [.sleep, .roll, .yawn] }
+            if clingy > strong { return [.follow, .roll, .sit] }
+            if clingy < -strong { return [.walkAway, .run, .lick] }
             return s.needs.love >= 50 ? [.roll, .lick, .sit] : [.sit, .lick, .walkAway]
-        case .fed: return s.needs.energy < 40 ? [.sleep, .lick, .sit] : [.lick, .sit, .stretch]
-        case .bathed: return s.needs.love >= 50 ? [.lick, .roll, .walkAway] : [.lick, .walkAway, .sulk]
+        case .fed:
+            if s.traits[.greedy] > strong { return [.roll, .lick, .sit] }
+            return s.needs.energy < 40 ? [.sleep, .lick, .sit] : [.lick, .sit, .stretch]
+        case .bathed:
+            if neat > strong { return [.lick, .stretch, .roll] }
+            if neat < -strong { return [.sulk, .walkAway, .lick] }
+            return s.needs.love >= 50 ? [.lick, .roll, .walkAway] : [.lick, .walkAway, .sulk]
         case .uncaged: return s.hurt != .none ? [.sulk, .walkAway, .sit] : [.approach, .stretch, .run]
         case .thawed: return [.stretch, .yawn, .approach]
         case .revived: return [.approach, .roll, .sit]
@@ -85,6 +94,7 @@ final class PetMind {
         let n = s.needs
         let memories = s.memories.suffix(5).map(\.text).joined(separator: " ")
         return """
+        The cat's personality: \(s.traits.personality).
         Needs from 0 to 100: fullness \(Int(n.full)), energy \(Int(n.energy)), cleanliness \(Int(n.clean)), \
         happiness \(Int(n.happy)), misses the owner \(Int(n.missing)), affection for the owner \(Int(n.love)).
         Recent memories: \(memories.isEmpty ? "none." : memories)
@@ -139,7 +149,7 @@ final class PetMind {
                     .init(name: "action", schema: .init(name: "Action", anyOf: options.map(\.meaning))),
                 ]), dependencies: [])
                 let session = LanguageModelSession(instructions: """
-                You simulate the inner life of a proud, secretly clingy pet cat. \
+                You simulate the inner life of a pet cat with the given personality. \
                 First feel, then choose the action that follows from that feeling.
                 """)
                 let action = try await session.respond(to: prompt, schema: schema)

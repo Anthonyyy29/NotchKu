@@ -265,7 +265,8 @@ struct PetMotion {
         let lying = pose.isLying
         switch r {
         case .follow where !lying && stay == nil: goal = .follow
-        case .walkAway where !lying && stay == nil: wander(running: traits[.clingy] < -0.7)
+        case .walkAway where !lying && stay == nil, .run where !lying && stay == nil:
+            wander(running: r == .run || traits[.clingy] < -0.7)
         default:
             let p = stay == nil ? r.pose(lying: lying) : .sit
             play(lying && !p.isLying ? .sleep : p, seconds: 5)

@@ -365,7 +365,7 @@ private struct PetRoom: View {
             spot(pet.motion?.toy != nil ? "Ambil bolanya" : "Main, atau seret bolanya keluar", l.ball, 18, 18) {
                 guard pet.motion?.toy == nil else { return pet.fetchToy() }
                 guard state.look != .dying else { return }
-                scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play() }
+                scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play(with: .ball) }
             }
             spot("Mandikan", l.tub, 40, 26) { scene.serve(l.tub, .bath, seconds: 4.5, pet: pet) { pet.bathe() } }
             spot(state.caged ? "Lagi dikurung" : pet.isOut ? "Panggil pulang" : "Suruh keluar", l.door, 26, 52) {

@@ -236,4 +236,142 @@ struct PetManagerTests {
         m.setCaged(true); throwBall(m); m.fetchToy()
         #expect(m.motion == nil)
     }
+
+    // MARK: Sifat
+
+    /// Kucing baru dengan sifat tertentu
+    func manager(_ change: (inout PetTraits) -> Void) -> PetManager {
+        try? FileManager.default.removeItem(at: file)
+        let m = manager(); var t = PetTraits(); change(&t); m.setTraits(t)
+        return m
+    }
+
+    @Test func traitsAreSaved() {
+        _ = manager { $0.clingy = 45 }
+        #expect(manager(adopted: false).state?.traits.clingy == 45)
+    }
+
+    @Test func oldCatComesBackWithTypicalTraits() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try PetTraitsTests.old.write(to: file, atomically: true, encoding: .utf8)
+        let m = manager(adopted: false)
+        #expect(m.state?.name == "Mochi" && m.state?.traits == PetBreed.oren.traits)
+        m.setBreed(.persia); #expect(m.state?.traits == PetBreed.persia.traits)
+    }
+
+    @Test func clingyCatComesLookingSooner() {
+        let m = manager { $0.clingy = 100 } // 20/jam, mencari di kangen 50
+        minutes(m, 85); #expect(!m.isPeeking)
+        minutes(m, 10); #expect(m.isPeeking)
+    }
+
+    @Test func clingyCatTriesAgainSooner() {
+        let m = manager { $0.clingy = 100 }; minutes(m, 95); frames(m, 4)
+        for _ in 0..<(90 * 30) where m.motion?.goal == .approach {
+            m.frame(1 / 30, input: PetInput(cursor: CGPoint(x: 700, y: 400)))
+        }
+        #expect(m.motion?.goal == .roam)
+        minutes(m, 3); #expect(m.motion?.goal == .roam)
+        minutes(m, 1); #expect(m.motion?.goal == .approach)
+    }
+
+    @Test func forgivingCatSulksShorter() {
+        func sulk(_ forgiving: Double) -> Int {
+            let m = manager { $0.forgiving = forgiving }
+            m.setCaged(true); minutes(m, 125); m.setCaged(false); m.goOut()
+            #expect(!m.petted(lying: false))
+            var n = 0
+            while m.motion?.pose == .sulk, n < 3000 { m.frame(1 / 30, input: away); n += 1 }
+            return n / 30
+        }
+        #expect(sulk(100) == 5 && sulk(-100) == 20)
+    }
+
+    @Test func pranksOnlyWhileOutAndNotWhenAway() {
+        let m = manager { $0.cheeky = 100 } // tiap 5 menit
+        minutes(m, 20); #expect(m.motion == nil && !m.isOut)
+        m.goOut(); minutes(m, 1); #expect(m.motion?.goal == .prank)
+        let happy = m.state!.needs.happy
+        for _ in 0..<(20 * 30) { m.frame(1 / 30, input: PetInput(cursor: desk)) }
+        #expect(m.motion?.goal == .roam && m.state!.needs.happy > happy)
+        minutes(m, 3); #expect(m.motion?.goal == .roam)
+        minutes(m, 2); #expect(m.motion?.goal == .prank)
+        let b = manager { $0.cheeky = 100 }; b.goOut(); clock.now += 60; b.minuteTick(music: false, idle: 120)
+        #expect(b.motion?.goal == .roam) // kamu lagi nggak di depan Mac
+        let calm = manager(); calm.goOut(); minutes(calm, 30)
+        #expect(calm.motion?.goal == .roam)
+    }
+
+    /// Slider dilepas → sifatnya diperlihatkan, tapi parameternya nggak diutak-atik
+    @Test func showingATraitChangesNothingElse() {
+        let m = manager { $0.cheeky = 90; $0.clingy = -90 }; let needs = m.state?.needs
+        m.show(.cheeky); #expect(m.isOut && m.motion?.goal == .prank)
+        m.show(.clingy); #expect(m.motion?.goal == .roam)
+        m.show(); #expect(m.isOut)
+        #expect(m.state?.needs == needs)
+    }
+
+    @Test func showingATraitRespectsHisLimits() {
+        let caged = manager { $0.cheeky = 90 }; caged.setCaged(true); caged.show(.cheeky); #expect(!caged.isOut)
+        let home = manager { $0.lively = 90 }; home.staysHome = true; home.show(.lively); #expect(!home.isOut)
+        let lazy = manager { $0.lively = -90 }; lazy.show(.lively); #expect(!lazy.isOut) // buat apa keluar cuma buat tidur
+        let plain = manager(); plain.show(); #expect(!plain.isOut)
+        let busy = manager { $0.cheeky = 90 }; throwBall(busy); frames(busy, 1); busy.show(.cheeky)
+        #expect(busy.motion?.goal != .prank)
+    }
+
+    // MARK: Semua mainan
+
+    func putOut(_ m: PetManager, _ kind: PetToy.Kind) {
+        m.grabToy(kind, at: CGPoint(x: 720, y: 800)); m.drag(to: desk); m.drop(at: desk, inNotch: false)
+    }
+
+    @Test(arguments: PetToy.Kind.allCases, ["dipanggil", "dikurung", "diseret", "dirawat"])
+    func toyStaysOutHoweverHeGoesHome(_ kind: PetToy.Kind, _ how: String) {
+        let m = manager(); putOut(m, kind); #expect(m.isOut)
+        frames(m, 6) // yang kardus sudah di dalam
+        if kind == .box { #expect(m.motion?.stay != nil) }
+        switch how {
+        case "dikurung": m.setCaged(true)
+        case "diseret": m.grabCat(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        default: m.callHome(); frames(m, 15)
+        }
+        #expect(!m.isOut && m.motion?.toy?.kind == kind && m.motion?.toy?.held == false)
+        frames(m, 5); #expect(m.motion?.toy?.kind == kind)
+        m.fetchToy(); #expect(m.motion == nil)
+    }
+
+    @Test(arguments: PetToy.Kind.allCases) func toyBackInTheNotchBringsHimHome(_ kind: PetToy.Kind) {
+        let m = manager(); putOut(m, kind); frames(m, 6)
+        m.grabToy(kind, at: desk); m.drag(to: CGPoint(x: 720, y: 880)); frames(m, 0.2)
+        m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        #expect(m.motion?.toy == nil)
+        frames(m, 10); #expect(!m.isOut)
+    }
+
+    @Test func takingAnotherToyReturnsTheFirst() {
+        let m = manager(); putOut(m, .box); frames(m, 6); #expect(m.motion?.stay != nil)
+        putOut(m, .mouse); frames(m, 1)
+        #expect(m.motion?.toy?.kind == .mouse && m.motion?.stay == nil && m.isOut)
+    }
+
+    @Test func boxIsCarriedWithHimInside() {
+        let m = manager(); putOut(m, .box); frames(m, 6)
+        m.grabToy(.box, at: desk); m.drag(to: CGPoint(x: 900, y: 500)); frames(m, 1)
+        #expect(m.motion?.stay != nil && m.motion?.pos.x == 900)
+        m.drop(at: CGPoint(x: 900, y: 500), inNotch: false); frames(m, 1)
+        #expect(m.motion?.stay != nil)
+    }
+
+    @Test func wandBringsHimOutWhileStillHeld() {
+        let m = manager(); m.grabToy(.wand, at: desk); #expect(m.isOut && m.isDragging)
+        let caged = manager(); caged.setCaged(true); caged.grabToy(.wand, at: desk)
+        #expect(!caged.isOut && caged.motion?.toy?.held == true)
+    }
+
+    @Test func playingAndScratchingInTheRoomCount() {
+        let m = manager(); m.play(with: .mouse)
+        #expect(m.state?.needs.happy == 85 && m.state?.memories.last?.text.contains("mouse") == true)
+        m.amuse(); #expect(m.state?.needs.happy == 90)
+    }
 }
