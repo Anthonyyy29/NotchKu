@@ -8,7 +8,18 @@ struct PetRoomTests {
     @Test(arguments: AppSettings.NotchSize.allCases) func furnitureFitsEverySize(_ n: AppSettings.NotchSize) {
         let l = PetRoomLayout(size: CGSize(width: n.size.width - 44, height: n.size.height - 38 - 8 - 16 - 32))
         #expect(l.height >= 56) // kucing tertinggi muat
-        #expect(l.door + 13 <= l.width && l.tub + 20 < l.door - 13 && l.bowl + 13 < l.ball - 8)
+        let toys = PetToy.Kind.allCases.map { (l.place($0).x, l.place($0).half) }
+        let all = ([(l.bed, 23), (l.post, 10), (l.bowl, 13), (l.tub, 20), (l.door, 13)] + toys).sorted { $0.0 < $1.0 }
+        for (a, b) in zip(all, all.dropFirst()) { #expect(a.0 + a.1 <= b.0 - b.1) } // nggak saling nutup
+        #expect(all[0].0 >= all[0].1 && l.door + 13 <= l.width)
+    }
+
+    /// Perabot yang sudah disetujui nggak boleh ikut geser gara-gara mainan baru
+    @Test func approvedFurnitureStaysPut() {
+        let l = PetRoomLayout(size: CGSize(width: 656, height: 132))
+        let old: [Int] = [l.bed, l.post, l.bowl, l.ball, l.tub, l.door, l.window, l.shelf, l.picture], new: [Int] = [l.mouse, l.wand, l.box]
+        #expect(old == [32, 78, 128, 168, 222, 300, 112, 178, 252])
+        #expect(new == [150, 190, 264])
     }
 
     @Test(arguments: AppSettings.NotchSize.allCases) func eightTabsFit(_ n: AppSettings.NotchSize) {
@@ -22,7 +33,12 @@ struct PetRoomTests {
     func scene() -> PetRoomScene {
         PetRoomScene(layout: PetRoomLayout(size: CGSize(width: 656, height: 132)), random: { 0.5 })
     }
-    func cat() -> PetState { PetState(name: "Mochi", breed: .tiga, now: now) }
+    func cat(_ change: (inout PetState) -> Void = { _ in }) -> PetState {
+        var c = PetState(name: "Mochi", breed: .tiga, now: now)
+        c.traits = PetTraits()
+        change(&c)
+        return c
+    }
     func run(_ s: PetRoomScene, _ seconds: Double, _ state: PetState) {
         for _ in 0..<Int(seconds * 10) { s.step(0.1, state) }
     }
@@ -128,6 +144,131 @@ struct PetRoomTests {
         for change in [{ (s: inout PetState) in s.life = .dead }, { $0.life = .frozen }, { $0.needs.full = 0 }, { $0.setCaged(true) }] {
             var c = cat(); change(&c)
             #expect(opened(c).pose == .sit)
+        }
+    }
+
+    // MARK: Tiang garuk, mangkuk, mainan
+
+    let rested: (inout PetState) -> Void = { $0.needs.energy = 100 }
+
+    @Test func scratchesThePostAfterWakingUp() {
+        let s = opened(cat()), awake = cat(rested)
+        run(s, 34, awake)
+        #expect(s.pose == .claw && s.x == CGFloat(s.layout.post + 17) && s.flip) // menghadap tiangnya
+    }
+
+    @Test func greedyHungryCatWaitsAtTheBowl() {
+        let hungry = cat { $0.traits.greedy = 100; $0.needs.full = 60; $0.needs.energy = 50 }
+        let s = opened(hungry); #expect(s.pose == .sit && s.x == CGFloat(s.layout.bowl + 22))
+        run(s, 60, hungry); #expect(s.pose == .sit && s.x == CGFloat(s.layout.bowl + 22))
+        run(s, 30, cat { $0.traits.greedy = 100; $0.needs.full = 100; $0.needs.energy = 50 })
+        #expect(s.pose == .sleep && s.x == CGFloat(s.layout.bed)) // kenyang → tidur
+    }
+
+    /// Menggaruk tiang & menepuk bulu posenya sama, jadi tempatnya ikut dibandingkan
+    @Test func wandCountsEvenRightAfterThePost() {
+        let s = scene(), m = manager(); var n = 0
+        s.serve(s.layout.post + 17, .claw, seconds: 60, flip: true, pet: m) { n += 1 }
+        run(s, 8, cat()); #expect(s.pose == .claw && s.flip)
+        s.serve(s.layout.post + 17, .claw, seconds: 60, flip: true, pet: m) { n += 1 }; #expect(n == 1)
+        s.serve(s.layout.wand - 13, .claw, seconds: 60, pet: m) { n += 1 }; #expect(n == 2)
+        run(s, 8, cat()); #expect(s.pose == .claw && !s.flip && s.x == CGFloat(s.layout.wand - 13))
+    }
+
+    func boxed(_ c: PetState) -> PetRoomScene {
+        let s = scene(); s.climbIn(pet: manager())
+        for _ in 0..<100 where s.stay == nil { s.step(0.1, c) }
+        return s
+    }
+
+    @Test func hopsIntoTheBoxAndComesOutAgain() {
+        let c = cat(rested), s = boxed(c)
+        #expect(s.stay != nil && s.x == CGFloat(s.layout.box) && s.lift == 0)
+        run(s, 40, c); #expect(s.stay != nil)
+        run(s, 20, c); #expect(s.stay == nil && s.x != CGFloat(s.layout.box))
+    }
+
+    @Test func clickingTheBoxCountsOnce() {
+        let s = scene(), m = manager(), c = cat(rested), happy = m.state!.needs.happy
+        s.climbIn(pet: m); s.climbIn(pet: m); #expect(m.state?.needs.happy == happy + 5)
+        run(s, 6, c); s.climbIn(pet: m); #expect(s.stay != nil && m.state?.needs.happy == happy + 5)
+    }
+
+    @Test func takingTheBoxOutLeavesHimSitting() {
+        let c = cat(rested), s = boxed(c)
+        s.step(0.1, c, boxHere: false)
+        #expect(s.stay == nil && s.pose == .sit)
+        // kardusnya diambil waktu dia masih jalan ke sana
+        let late = scene(); late.climbIn(pet: manager())
+        for _ in 0..<80 { late.step(0.1, c, boxHere: false); #expect(late.stay == nil && late.lift == 0) }
+    }
+
+    @Test func hiddenCatPopsUpWhenTheCursorComesNear() {
+        for (cheeky, pose) in [(0.0, PetPose.sit), (90, .claw)] {
+            let c = cat { $0.needs.energy = 100; $0.traits.cheeky = cheeky }, s = boxed(c)
+            for _ in 0..<200 where s.stay?.duck != 12 { s.step(0.1, c) }
+            #expect(s.stay?.duck == 12)
+            _ = s.hover(CGPoint(x: s.x - 10, y: CGFloat(s.layout.base - 20))); s.step(0.1, c)
+            #expect(s.stay?.duck == 0 && s.pose == pose && s.flip == (pose == .claw))
+        }
+    }
+
+    @Test func tiredCatSleepsInTheBoxAndStaysLyingWhenPetted() {
+        let c = cat { $0.needs.energy = 20 }, s = boxed(c)
+        run(s, 3, c); #expect(s.pose == .sleep && s.stay?.duck == -8)
+        var pets = 0
+        for i in 0..<24 {
+            let phase = CGFloat(i % 8), x = phase < 4 ? phase * 7 : (8 - phase) * 7
+            if s.hover(CGPoint(x: s.x - 14 + x, y: 40)) { pets += 1 }
+            s.step(1 / 30, c)
+        }
+        #expect(pets == 1 && s.pose.isLying && s.stay?.duck == -8)
+        s.follow(.roll); run(s, 4, c)
+        #expect(s.pose == .sleep && s.stay != nil)
+    }
+
+    /// Beku, sekarat, atau pergi ke perabot lain → dia nggak ketinggalan di dalam kardus
+    @Test func leavesTheBoxForEverythingElse() {
+        for change in [{ (s: inout PetState) in s.life = .dead }, { $0.life = .frozen }, { $0.needs.full = 0 }] {
+            let s = boxed(cat(rested)); s.step(0.1, cat(change)); #expect(s.stay == nil)
+        }
+        let c = cat(rested), s = boxed(c)
+        s.serve(s.layout.bowl, .eat, seconds: 4, pet: manager()) {}; #expect(s.stay == nil)
+        let t = boxed(c); t.wentOut(); #expect(t.stay == nil)
+        t.cameIn(); #expect(t.stay == nil && t.lift == 0)
+    }
+
+    /// Diseret: bagian bawah = mainannya, badannya = dia, walau dia lagi berdiri di depannya
+    @Test func draggingPicksWhatIsUnderTheCursor() {
+        let s = scene(), l = s.layout, b = CGFloat(l.base)
+        for k in PetToy.Kind.allCases { #expect(s.toy(at: CGPoint(x: CGFloat(l.place(k).x), y: b - 5), catHome: true) == k) }
+        s.cameIn(); run(s, 0.1, cat())
+        let wandTop = CGPoint(x: CGFloat(l.wand), y: b - 30)
+        #expect(s.toy(at: wandTop, catHome: true) == .wand)
+        s.go(to: l.wand, then: .sit, seconds: 60); run(s, 9, cat())
+        #expect(s.x == CGFloat(l.wand) && s.toy(at: wandTop, catHome: true) == nil && s.toy(at: wandTop, catHome: false) == .wand)
+        let c = cat(rested), inBox = boxed(c), x = CGFloat(l.box)
+        #expect(inBox.toy(at: CGPoint(x: x, y: b - 8), catHome: true) == .box)
+        #expect(inBox.toy(at: CGPoint(x: x, y: b - 18), catHome: true) == nil)
+        #expect(s.toy(at: CGPoint(x: CGFloat(l.tub), y: b - 5), catHome: true) == nil)
+    }
+
+    /// Sepuluh menit untuk tiap sifat: nggak pernah keluar kamar, dan di kardus selalu pas di kardusnya
+    @Test func neverLosesHisPlace() {
+        let m = manager()
+        for (seed, template) in PetTemplate.allCases.enumerated() {
+            var poses = Set<PetPose>()
+            let s = PetRoomScene(layout: PetRoomLayout(size: CGSize(width: 516, height: 86)), random: dice(UInt64(seed + 1)))
+            var c = cat(rested); c.traits = template.traits(.oren)
+            for i in 0..<6_000 {
+                if i % 1_500 == 0 { s.climbIn(pet: m) }
+                s.step(0.1, c, boxHere: i % 4_000 < 3_000)
+                poses.insert(s.pose)
+                guard s.x >= 0, s.x <= CGFloat(s.layout.width), s.stay == nil || s.x == CGFloat(s.layout.box) else {
+                    Issue.record("\(template) langkah \(i): x \(s.x)"); return
+                }
+            }
+            #expect(poses.isSuperset(of: [.walk, .claw, .run, .sit]), "\(template) \(poses)")
         }
     }
 }

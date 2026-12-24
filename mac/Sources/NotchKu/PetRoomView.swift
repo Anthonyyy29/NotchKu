@@ -6,7 +6,7 @@ import SwiftUI
 struct PetRoomLayout {
     let scale: CGFloat
     let width, height: Int
-    let bed, post, bowl, ball, tub, door, window, shelf, picture: Int
+    let bed, post, bowl, mouse, ball, wand, tub, box, door, window, shelf, picture: Int
 
     init(size: CGSize) {
         let scale: CGFloat = size.height >= 120 ? 2 : 1.5
@@ -15,11 +15,22 @@ struct PetRoomLayout {
         self.scale = scale
         self.width = width
         height = max(1, Int(size.height / scale))
-        bed = at(32); post = at(78); bowl = at(128); ball = at(168); tub = at(222); door = at(300)
+        bed = at(32); post = at(78); bowl = at(128); tub = at(222); door = at(300)
+        mouse = at(150); ball = at(168); wand = at(190); box = at(264)
         window = at(112); shelf = at(178); picture = at(252)
     }
 
     var base: Int { height - 5 }
+
+    /// Tempat mainannya di kamar: tengahnya, setengah lebarnya, tingginya
+    func place(_ toy: PetToy.Kind) -> (x: Int, half: Int, height: Int) {
+        switch toy {
+        case .ball: return (ball, 9, 14)
+        case .mouse: return (mouse, 9, 13)
+        case .wand: return (wand, 10, 38)
+        case .box: return (box, 22, 20)
+        }
+    }
 }
 
 /// Kucing selama di kamar
@@ -32,6 +43,12 @@ final class PetRoomScene: ObservableObject {
     private(set) var flip = false
     /// Lagi jalan ke pintu → pintunya kebuka
     private(set) var leaving = false
+    /// Ada selama dia di dalam kardus yang di kamar
+    private(set) var stay: PetBoxStay?
+    /// Tinggi loncatannya
+    private(set) var lift: CGFloat = 0
+    /// Kursor di kamar. nil = lagi nggak di sini
+    var cursor: CGPoint?
 
     private let random: () -> Double
     private var time: TimeInterval = 0
@@ -39,61 +56,99 @@ final class PetRoomScene: ObservableObject {
     private var deafUntil: TimeInterval = 0
     private var petUntil: TimeInterval = 0
     private var next: PetPose?
-    private var goal: (x: CGFloat, pose: PetPose, seconds: TimeInterval, action: () -> Void)?
+    private var goal: (x: CGFloat, pose: PetPose, seconds: TimeInterval, flip: Bool, action: () -> Void)?
+    private var hop: (from: CGFloat, to: CGFloat, start: TimeInterval, enters: Bool)? { didSet { if hop == nil { lift = 0 } } }
+    private var boxHere = true
     private var strokes = StrokeDetector()
 
     init(layout: PetRoomLayout, state: PetState? = nil, random: @escaping () -> Double = { .random(in: 0..<1) }) {
         self.layout = layout
         self.random = random
-        x = CGFloat(layout.width) * 0.45
-        if let state, Self.naps(state) { // notch baru dibuka → dari tadi dia udah tidur
-            x = CGFloat(layout.bed)
-            play(.sleep, seconds: 30)
+        x = CGFloat(layout.post + 25)
+        // notch baru dibuka → dari tadi dia udah di sana
+        if let state, !Self.isStuck(state), !state.caged, state.hunger != .weak {
+            if Self.begs(state) {
+                x = CGFloat(layout.bowl + 22)
+            } else if Self.naps(state) {
+                x = CGFloat(layout.bed)
+                play(.sleep, seconds: 30)
+            }
         }
     }
 
+    private static func isStuck(_ s: PetState) -> Bool { [.dead, .frozen, .dying].contains(s.look) }
+    /// Yang rakus menunggu di mangkuknya begitu mulai lapar
+    private static func begs(_ s: PetState) -> Bool { s.needs.full < s.traits.begsAt }
     /// Di rumah energinya selalu naik → selama belum penuh, dia kelihatan tidur
-    private static func naps(_ s: PetState) -> Bool {
-        ![.dead, .frozen, .dying].contains(s.look) && !s.caged && s.hunger != .weak && s.needs.energy < 100
-    }
+    private static func naps(_ s: PetState) -> Bool { s.needs.energy < 100 }
 
     func resize(_ l: PetRoomLayout) {
         guard l.width != layout.width || l.height != layout.height else { return }
         x = x / CGFloat(layout.width) * CGFloat(l.width)
         layout = l
         goal = nil
+        hop = nil
     }
 
-    func play(_ p: PetPose, seconds: TimeInterval) {
+    func play(_ p: PetPose, seconds: TimeInterval, flip: Bool = false) {
         goal = nil
         leaving = false
         pose = p
-        flip = false
+        self.flip = flip
         until = time + seconds
+        stay?.duck = p.isLying ? -8 : 0
     }
 
     /// Dipakai begitu tingkah yang sekarang kelar
     func follow(_ p: PetPose) { next = p }
 
-    func go(to target: Int, then p: PetPose, seconds: TimeInterval, leaving: Bool = false, action: @escaping () -> Void = {}) {
-        goal = (CGFloat(target), p, seconds, action)
+    func go(to target: Int, then p: PetPose, seconds: TimeInterval, flip: Bool = false, leaving: Bool = false,
+            action: @escaping () -> Void = {}) {
+        goal = (CGFloat(target), p, seconds, flip, action)
         self.leaving = leaving
+        stay = nil
+        hop = nil
+    }
+
+    /// Sudah di situ → tinggal lanjut
+    private func settle(at spot: Int, _ p: PetPose, seconds: TimeInterval) {
+        if x == CGFloat(spot) { play(p, seconds: seconds) } else { go(to: spot, then: p, seconds: seconds) }
     }
 
     /// Rawatnya langsung dihitung; jalan ke perabotnya cuma tampilan (notch bisa keburu nutup)
-    func serve(_ target: Int, _ p: PetPose, seconds: TimeInterval, pet: PetManager, care: (() -> Void)? = nil) {
+    func serve(_ target: Int, _ p: PetPose, seconds: TimeInterval, flip: Bool = false, pet: PetManager, care: (() -> Void)? = nil) {
         if let care {
-            guard (goal?.pose ?? pose) != p else { return } // masih ngerjain yang ini
+            // masih ngerjain yang ini. Yang sekarat makan di tempat, jadi cukup posenya
+            guard (goal?.pose ?? pose) != p || (p == .claw && (goal?.x ?? x) != CGFloat(target)) else { return }
             let tooWeak = pet.state?.look == .dying
             care()
             if tooWeak, !pet.isOut { return play(p, seconds: seconds) }
         }
         pet.callHome()
-        go(to: target, then: p, seconds: seconds)
+        go(to: target, then: p, seconds: seconds, flip: flip)
+    }
+
+    /// Kardusnya diklik
+    func climbIn(pet: PetManager) {
+        guard stay == nil, hop == nil, goal?.x != CGFloat(layout.box - 38) else { return }
+        pet.amuse()
+        pet.callHome()
+        climbIn()
+    }
+
+    private func climbIn() {
+        go(to: layout.box - 38, then: .sit, seconds: 0.5) { [weak self] in
+            guard let self, self.boxHere else { return }
+            self.hop = (self.x, CGFloat(self.layout.box), self.time, true)
+        }
     }
 
     /// Kucing keluar → urusan di kamar yang belum kelar dilupain
-    func wentOut() { play(.sit, seconds: 0) }
+    func wentOut() {
+        stay = nil
+        hop = nil
+        play(.sit, seconds: 0)
+    }
 
     func cameIn() {
         let errand = goal // diklik waktu dia masih di luar
@@ -113,9 +168,19 @@ final class PetRoomScene: ObservableObject {
         abs(p.x - x) <= 24 && p.y > CGFloat(layout.base - 56) && p.y < CGFloat(layout.base + 3)
     }
 
+    /// Mainan yang keseret dari titik ini. Di badannya → dia yang keseret, kecuali di bagian bawahnya
+    func toy(at p: CGPoint, catHome: Bool) -> PetToy.Kind? {
+        guard p.y > CGFloat(layout.base - 14) || !catHome || !hits(p) else { return nil }
+        return PetToy.Kind.allCases.first {
+            let s = layout.place($0)
+            return abs(p.x - CGFloat(s.x)) < CGFloat(s.half) && p.y > CGFloat(layout.base - s.height)
+        }
+    }
+
     /// Kursor lewat di kamar (piksel kamar, y dari atas). true = baru mulai dielus
     func hover(_ p: CGPoint) -> Bool {
-        guard hits(p), time >= deafUntil else { strokes.reset(); return false }
+        cursor = p
+        guard hop == nil, hits(p), time >= deafUntil else { strokes.reset(); return false }
         guard strokes.add(p, at: time, minMove: 4) else { return false }
         let fresh = time >= petUntil
         petUntil = time + 2.2
@@ -127,12 +192,16 @@ final class PetRoomScene: ObservableObject {
         return fresh
     }
 
-    func step(_ dt: TimeInterval, _ s: PetState) {
+    /// `boxHere: false` = kardusnya lagi di layar
+    func step(_ dt: TimeInterval, _ s: PetState, boxHere: Bool = true) {
         time += dt
         frame += 1
-        if [.dead, .frozen, .dying].contains(s.look) {
+        self.boxHere = boxHere
+        if Self.isStuck(s) {
             goal = nil
             leaving = false
+            stay = nil
+            hop = nil
             if s.look == .dead { x = CGFloat(layout.bed + 46) }
             if time >= until, !pose.isLying || s.look == .dying { pose = .limp }
             return
@@ -146,32 +215,71 @@ final class PetRoomScene: ObservableObject {
                 return
             }
             x = g.x
-            play(g.pose, seconds: g.seconds)
+            play(g.pose, seconds: g.seconds, flip: g.flip)
             g.action()
             return
+        }
+        if let h = hop {
+            let p = min(1, (time - h.start) / 0.4)
+            x = h.from + (h.to - h.from) * p
+            lift = sin(p * .pi) * 16
+            pose = .run
+            flip = h.to < h.from
+            guard p == 1 else { return }
+            hop = nil
+            if h.enters { stay = PetBoxStay(at: time, s.traits) }
+            play(.sit, seconds: h.enters ? 1.5 : 1)
+            return
+        }
+        if stay != nil {
+            if boxHere, s.hunger != .weak { return sitInBox(s) }
+            stay = nil
+            play(.sit, seconds: 1)
         }
         guard time >= until else { return }
         if let n = next {
             next = nil
             play(n, seconds: 4)
         } else if s.caged {
-            let spot = layout.door - 26
-            if x != CGFloat(spot) { go(to: spot, then: .sulk, seconds: 4) }
-            else { play(pose == .sulk ? .sit : .sulk, seconds: 4) }
+            settle(at: layout.door - 26, pose == .sulk ? .sit : .sulk, seconds: 4)
         } else if s.hunger == .weak {
             play(.limp, seconds: 5)
         } else if pose == .purrlie || pose == .purrlieLeft {
             play(.sleep, seconds: 5)
+        } else if Self.begs(s) {
+            settle(at: layout.bowl + 22, .sit, seconds: 4)
         } else if Self.naps(s) {
-            if x == CGFloat(layout.bed) { play(.sleep, seconds: 30) }
-            else { go(to: layout.bed, then: .sleep, seconds: 30) }
+            settle(at: layout.bed, .sleep, seconds: 30)
         } else if s.look == .dirty {
             play(pose == .scratch ? .sit : .scratch, seconds: 3)
+        } else if pose == .sleep || random() < 0.2 + 0.2 * max(0, s.traits[.cheeky]) { // habis bangun: menggaruk tiang
+            go(to: layout.post + 17, then: .claw, seconds: 4.5, flip: true)
+        } else if boxHere, random() < 0.2 {
+            climbIn()
         } else {
-            let rests: [PetPose] = [.sit, .sit, .lick, .yawn, .stretch, .scratch, .sleep, .roll]
-            let p = rests[min(rests.count - 1, Int(random() * Double(rests.count)))]
+            let p = s.traits.idle(random())
             if random() < 0.5 { go(to: 24 + Int(random() * Double(layout.width - 60)), then: p, seconds: 4) }
             else { play(p, seconds: 3 + random() * 3) }
+        }
+    }
+
+    private func sitInBox(_ s: PetState) {
+        guard let now = stay else { return }
+        next = nil // di dalam kardus cuma muat duduk & tidur
+        x = CGFloat(layout.box)
+        let close = cursor.map { hypot($0.x - x, $0.y - CGFloat(layout.base - 20)) < 48 } ?? false
+        if now.duck > 0, close { // nongol, yang usil sekalian mencakar
+            let paws = s.traits[.cheeky] > 1.0 / 3
+            return play(paws ? .claw : .sit, seconds: paws ? 1 : 2, flip: paws && (cursor?.x ?? x) < x)
+        }
+        guard time >= until else { return }
+        if pose == .purrlie || pose == .purrlieLeft { return play(.sleep, seconds: 5) }
+        if let n = now.next(at: time, s.traits, tired: s.needs.energy < 40, watched: close, random: random) {
+            play(n.pose, seconds: n.seconds)
+            stay?.duck = n.duck
+        } else {
+            stay = nil
+            hop = (x, x - 38, time, false)
         }
     }
 }
@@ -350,6 +458,7 @@ private struct PetRoom: View {
     }
 
     private var stuck: Bool { [.dead, .frozen, .dying].contains(state.look) }
+    private var toyOut: PetToy.Kind? { pet.motion?.toy?.kind }
 
     var body: some View {
         let l = layout
@@ -357,16 +466,18 @@ private struct PetRoom: View {
             Canvas { ctx, _ in
                 ctx.scaleBy(x: l.scale, y: l.scale)
                 PetRoomPainter(ctx: ctx, layout: l, state: state, scene: scene, isOut: pet.isOut,
-                               ballOut: pet.motion?.toy != nil, sprites: sprites).paint()
+                               toyOut: toyOut, sprites: sprites).paint()
             }
             .accessibilityHidden(true)
             spot("Suruh tidur", l.bed, 46, 24) { scene.serve(l.bed, .sleep, seconds: 9, pet: pet) }
-            spot("Beri makan", l.bowl, 26, 24) { scene.serve(l.bowl, .eat, seconds: 4.5, pet: pet) { pet.feed() } }
-            spot(pet.motion?.toy != nil ? "Ambil bolanya" : "Main, atau seret bolanya keluar", l.ball, 18, 18) {
-                guard pet.motion?.toy == nil else { return pet.fetchToy() }
-                guard state.look != .dying else { return }
-                scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play(with: .ball) }
+            spot("Suruh menggaruk tiang", l.post, 20, 39) {
+                if !stuck { scene.serve(l.post + 17, .claw, seconds: 4.5, flip: true, pet: pet) { pet.amuse() } }
             }
+            spot("Beri makan", l.bowl, 26, 24) { scene.serve(l.bowl, .eat, seconds: 4.5, pet: pet) { pet.feed() } }
+            toy(.mouse, "tikusnya") { scene.serve(l.mouse + 31, .pounce, seconds: 4.5, flip: true, pet: pet) { pet.play(with: .mouse) } }
+            toy(.ball, "bolanya") { scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play(with: .ball) } }
+            toy(.wand, "tongkatnya") { scene.serve(l.wand - 13, .claw, seconds: 4.5, pet: pet) { pet.play(with: .wand) } }
+            toy(.box, "kardusnya", "Suruh masuk") { scene.climbIn(pet: pet) }
             spot("Mandikan", l.tub, 40, 26) { scene.serve(l.tub, .bath, seconds: 4.5, pet: pet) { pet.bathe() } }
             spot(state.caged ? "Lagi dikurung" : pet.isOut ? "Panggil pulang" : "Suruh keluar", l.door, 26, 52) {
                 if pet.isOut { pet.callHome() }
@@ -383,22 +494,25 @@ private struct PetRoom: View {
         .coordinateSpace(name: "kamar")
         .onContinuousHover(coordinateSpace: .named("kamar")) { phase in
             guard case .active(let p) = phase, !pet.isOut, !pet.isDragging, state.life == .alive,
-                  NSEvent.pressedMouseButtons == 0 else { return }
-            if scene.hover(grid(p)), !pet.petted(lying: scene.pose.isLying) { scene.turnAway(seconds: 10) }
+                  NSEvent.pressedMouseButtons == 0 else {
+                scene.cursor = nil
+                return
+            }
+            if scene.hover(grid(p)), !pet.petted(lying: scene.pose.isLying) { scene.turnAway(seconds: state.traits.sulk) }
         }
         .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("kamar")).onChanged { g in
             // PetWindow yang ngikutin kursor & ngelepas; di sini cuma megangnya
             guard !pet.isDragging, NSEvent.pressedMouseButtons & 1 != 0 else { return }
             let p = grid(g.startLocation)
-            if pet.motion?.toy == nil, abs(p.x - CGFloat(l.ball)) < 9, p.y > CGFloat(l.base - 14) {
-                pet.grabToy(.ball, at: NSEvent.mouseLocation)
+            if let toy = scene.toy(at: p, catHome: !pet.isOut), toy != toyOut {
+                pet.grabToy(toy, at: NSEvent.mouseLocation)
             } else if !pet.isOut, scene.hits(p) {
                 pet.grabCat(at: NSEvent.mouseLocation)
             }
         })
         .task {
             while !Task.isCancelled {
-                if let s = pet.state, !pet.isOut { scene.step(0.1, s) }
+                if let s = pet.state, !pet.isOut { scene.step(0.1, s, boxHere: toyOut != .box) }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
         }
@@ -406,9 +520,16 @@ private struct PetRoom: View {
         .onChange(of: pet.isOut) { _, out in if out { scene.wentOut() } else { scene.cameIn() } }
         .onChange(of: pet.roomReaction.id) {
             switch pet.roomReaction.reaction {
-            case .approach, .walkAway, .run: scene.follow(.sit)
+            case .approach, .follow, .walkAway, .run: scene.follow(.sit)
             case let r: scene.follow(r.pose(lying: scene.pose.isLying))
             }
+        }
+    }
+
+    private func toy(_ kind: PetToy.Kind, _ name: String, _ verb: String = "Main", play: @escaping () -> Void) -> some View {
+        let p = layout.place(kind), out = toyOut == kind
+        return spot(out ? "Ambil \(name)" : "\(verb), atau seret \(name) keluar", p.x, p.half * 2, p.height + 3) {
+            if out { pet.fetchToy() } else if !stuck { play() }
         }
     }
 
@@ -418,7 +539,8 @@ private struct PetRoom: View {
 
     private func spot(_ name: String, _ x: Int, _ w: Int, _ h: Int, action: @escaping () -> Void) -> some View {
         let s = layout.scale
-        return PetSpot(name: name, action: action)
+        // yang di kanan tulisannya melebar ke kiri, biar nggak kepotong tembok
+        return PetSpot(name: name, side: x > layout.width * 3 / 4 ? .topTrailing : .top, action: action)
             .frame(width: CGFloat(w) * s, height: CGFloat(h) * s)
             .position(x: CGFloat(x) * s, y: (CGFloat(layout.height - 2) - CGFloat(h) / 2) * s)
     }
@@ -427,6 +549,7 @@ private struct PetRoom: View {
 /// Perabot = tombol tembus pandang, namanya muncul pas disorot
 private struct PetSpot: View {
     let name: String
+    let side: Alignment
     let action: () -> Void
     @State private var hover = false
 
@@ -436,7 +559,7 @@ private struct PetSpot: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .overlay(alignment: .top) {
+        .overlay(alignment: side) {
             if hover {
                 Text(name)
                     .font(.system(size: 11, weight: .semibold))
@@ -459,7 +582,9 @@ private struct PetRoomPainter {
     let layout: PetRoomLayout
     let state: PetState
     let scene: PetRoomScene
-    let isOut, ballOut: Bool
+    let isOut: Bool
+    /// Mainan yang lagi di layar → di kamar tempatnya kosong
+    let toyOut: PetToy.Kind?
     let sprites: PetSprites
 
     private func r(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ rgb: Int, _ alpha: Double = 1) {
@@ -497,6 +622,12 @@ private struct PetRoomPainter {
             r(x - 9, b - 3, 18, 3, 0x8c5a34); r(x - 3, b - 30, 6, 27, 0xd8b98a)
             for y in stride(from: b - 28, to: b - 4, by: 3) { r(x - 3, y, 6, 1, 0xb8935f) }
             r(x - 7, b - 33, 14, 3, 0xc4586a)
+            if pose == .claw, scene.x == CGFloat(x + 17) { // seratnya beterbangan
+                for i in 0..<4 {
+                    let q = (t * 1.6 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
+                    r(x + 2 + i % 2 * 3 + Int(q * 3), b - 26 + i * 3 + Int(q * 20), 1, 1, i % 2 == 0 ? 0xb8935f : 0xf3dcb4)
+                }
+            }
         }
         do { // kasur
             let x = layout.bed
@@ -512,11 +643,15 @@ private struct PetRoomPainter {
             r(x - 9, b - 6, 18, 2, 0xa8683c); r(x - 10, b - 5, 20, 1, 0x6db3d2); r(x - 9, b - 4, 18, 4, 0x4a8fb0)
             if state.needs.full < 30 { r(x - 8, b - 6, 16, 1, 0x24465a) }
         }
-        if pose != .ball, !ballOut {
+        if pose != .ball, toyOut != .ball {
             let x = layout.ball
             r(x - 3, b - 7, 6, 7, 0xd9536a); r(x - 4, b - 6, 8, 5, 0xd9536a)
             r(x - 2, b - 5, 4, 1, 0xa93349); r(x - 1, b - 3, 4, 1, 0xa93349)
         }
+        // yang lagi dimainin digambar di depan dia
+        let bats = pose == .claw && scene.x == CGFloat(layout.wand - 13)
+        if !bats { wand(base: b, sway: 0) }
+        if pose != .pounce { mouse(base: b, tail: nil) }
         if pose != .bath { // bak mandi
             let x = layout.tub
             r(x - 20, b - 15, 40, 3, 0x8fcbe2); r(x - 19, b - 12, 38, 9, 0x4a8fb0); r(x - 16, b - 3, 32, 2, 0x3a7592)
@@ -525,7 +660,13 @@ private struct PetRoomPainter {
         }
         doorway(night: n, floor: fl)
 
+        if toyOut != .box, isOut || scene.stay == nil {
+            PetToyArt.boxBack(plot, layout.box, b)
+            PetToyArt.boxFront(plot, layout.box, b)
+        }
         if !isOut { cat() }
+        if bats { wand(base: b, sway: Int((sin(t * 9) * 4).rounded())) }
+        if pose == .pounce { mouse(base: b, tail: t) }
         if state.life == .frozen {
             r(0, 0, W, H, 0x9fdcff, 0.14)
             for i in 0...(W / 11) { // salju
@@ -535,10 +676,28 @@ private struct PetRoomPainter {
         }
     }
 
+    private var plot: PetPlot { { r($0, $1, $2, $3, $4) } }
+
+    private func wand(base b: Int, sway: Int) {
+        guard toyOut != .wand else { return }
+        let x = layout.wand
+        PetToyArt.wand(plot, hand: (x - 9, b - 2), tip: (x - 1, b - 37), feather: (x + 4 + sway, b - 22))
+    }
+
+    private func mouse(base b: Int, tail: Double?) {
+        guard toyOut != .mouse else { return }
+        PetToyArt.mouse(plot, layout.mouse + (tail.map { Int((sin($0 * 17) * 2).rounded()) } ?? 0), b + 1, flip: false, tail: tail)
+    }
+
     private func cat() {
-        guard let image = sprites.image(scene.pose, frame: scene.frame, flip: scene.flip, look: state.look) else { return }
+        // di dalam kardus → kardusnya ikut di gambarnya, alasnya baris 72
+        let duck = scene.stay?.duck
+        let image = duck.map { sprites.boxed(scene.pose, frame: scene.frame, flip: scene.flip, look: state.look, duck: $0) }
+            ?? sprites.image(scene.pose, frame: scene.frame, flip: scene.flip, look: state.look)
+        guard let image else { return }
+        let feet: CGFloat = duck == nil ? 69 + scene.lift.rounded() : 72
         ctx.draw(Image(decorative: image, scale: 1).interpolation(.none),
-                 in: CGRect(x: scene.x.rounded() - 40, y: CGFloat(layout.base - 69), width: 80, height: 80))
+                 in: CGRect(x: scene.x.rounded() - 40, y: CGFloat(layout.base) - feet, width: 80, height: 80))
     }
 
     private func window(night n: Bool, t: Double) {
