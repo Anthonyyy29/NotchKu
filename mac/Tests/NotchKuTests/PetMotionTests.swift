@@ -166,4 +166,25 @@ struct PetMotionTests {
         m.setBounds(small, door: CGPoint(x: 400, y: 600))
         #expect(small.contains(m.pos) && small.contains(m.ball!.pos))
     }
+
+    @Test(arguments: [PetPose.roll, .purrlie]) func weakCatGoesLimpAgainAfterPetting(_ after: PetPose) {
+        var m = cat(); m.play(after, seconds: 5)
+        var weak = far; weak.limp = true
+        run(&m, 8, weak)
+        #expect(m.pose == .limp)
+    }
+
+    @Test func neverRunsOnTheSpotWhenYouStartTyping() {
+        var m = cat(); m.play(.sleep, seconds: 30); m.goal = .approach
+        run(&m, 0.5, PetInput(cursor: CGPoint(x: 100, y: 300)))
+        #expect(m.pose == .run)
+        var still = 0
+        let typing = PetInput(cursor: CGPoint(x: 100, y: 300), typing: true)
+        for _ in 0..<90 {
+            let was = m.pos
+            _ = m.step(1 / 30, input: typing)
+            if m.pos == was, [.run, .walk].contains(m.pose) { still += 1 }
+        }
+        #expect(still <= 1)
+    }
 }

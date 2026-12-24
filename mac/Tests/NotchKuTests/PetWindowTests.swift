@@ -35,4 +35,10 @@ struct PetWindowTests {
         #expect(c.frame(.peek, at: 9.2) == 0) // ngintip harus mulai dari kepala muncul
         #expect(c.frame(.peek, at: 10.25) == 10)
     }
+
+    @Test func doorShowsOnMacsWithoutNotch() {
+        #expect(NotchViewModel.hidesIsland(idle: true, dragging: false))
+        #expect(!NotchViewModel.hidesIsland(idle: true, dragging: true))
+        #expect(!NotchViewModel.hidesIsland(idle: false, dragging: false))
+    }
 }

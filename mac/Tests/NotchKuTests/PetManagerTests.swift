@@ -163,4 +163,51 @@ struct PetManagerTests {
         #expect(!m.petted(lying: false)); #expect(m.petted(lying: false))
         #expect(m.state?.hurt == PetHurt.none)
     }
+
+    // MARK: Temuan pemeriksaan akhir
+
+    @Test func calledHomeStaysThirtyMinutes() {
+        let m = manager(); minutes(m, 305); frames(m, 4); #expect(m.isOut)
+        m.callHome(); frames(m, 10); #expect(!m.isOut)
+        minutes(m, 29); frames(m, 4); #expect(!m.isOut)
+        minutes(m, 2); frames(m, 4); #expect(m.isOut)
+    }
+
+    @Test func weakCatDoesNotLeaveByItself() throws {
+        _ = manager()
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var needs = try #require(json["needs"] as? [String: Any])
+        needs["full"] = 8; needs["missing"] = 90
+        json["needs"] = needs
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+        let m = manager(adopted: false); minutes(m, 1)
+        #expect(m.state?.hunger == .weak && !m.isPeeking)
+    }
+
+    @Test func returningAfterMacSleepIsNoticed() {
+        let m = manager(); minutes(m, 2)
+        clock.now += 5 * 3600
+        m.minuteTick(music: false, idle: 300) // layar baru nyala, belum disentuh
+        m.minuteTick(music: false, idle: 5)
+        #expect(m.state?.memories.last?.text == PetEvent.returned.story)
+    }
+
+    @Test func featureOffIsNotAnAbsence() {
+        let m = manager(); minutes(m, 2)
+        m.setEnabled(false); clock.now += 5 * 3600; m.setEnabled(true)
+        m.minuteTick(music: false, idle: 5)
+        #expect(m.state?.memories.isEmpty == true)
+    }
+
+    @Test func grabbedOnTheWayHomeStaysOut() {
+        let m = manager(); m.goOut(); frames(m, 3); m.callHome()
+        m.grabCat(at: desk); m.drop(at: desk, inNotch: false); frames(m, 10)
+        #expect(m.isOut)
+    }
+
+    @Test func ballGrabbedOnTheWayHomeIsKept() {
+        let m = manager(); m.goOut(); frames(m, 3); m.callHome()
+        m.grabBall(at: desk); frames(m, 10)
+        #expect(m.isDragging && m.motion?.ball != nil)
+    }
 }

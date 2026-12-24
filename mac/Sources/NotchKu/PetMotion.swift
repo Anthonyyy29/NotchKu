@@ -192,7 +192,7 @@ struct PetMotion {
         }
         if time < deafUntil { return events }
         if input.limp {
-            if !pose.isLying || pose == .sleep { play(.limp, seconds: 5) }
+            if time >= until || !pose.isLying || pose == .sleep { play(.limp, seconds: 5) }
             return events
         }
         if let b = ball, b.held || b.hits < 6 {
@@ -226,6 +226,7 @@ struct PetMotion {
         pos.x += dx / d * m
         pos.y += dy / d * m
         pose = moving
+        until = time // pose lama udah lewat; kalau jalannya batal, langsung pilih tingkah baru
         if abs(dx) > 3 { flip = dx < 0 }
         return false
     }

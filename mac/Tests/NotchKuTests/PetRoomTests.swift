@@ -58,4 +58,44 @@ struct PetRoomTests {
         var c = cat(); c.setCaged(true); let s = scene(); run(s, 15, c)
         #expect(s.x == CGFloat(s.layout.door - 26))
     }
+
+    // MARK: Rawat dihitung begitu diklik
+
+    func manager() -> PetManager {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("pet-room-\(UUID().uuidString)/pet.json")
+        let m = PetManager(file: file, clock: { [now] in now }, mind: PetMind(chooser: nil))
+        m.setScreen(CGRect(x: 0, y: 0, width: 1440, height: 900), door: CGPoint(x: 720, y: 868))
+        m.setEnabled(true); m.adopt(name: "Mochi", breed: .tiga)
+        return m
+    }
+
+    @Test func careCountsOnClickNotOnArrival() {
+        let s = scene(), m = manager(); var fed = 0
+        s.serve(s.layout.bowl, .eat, seconds: 4, pet: m) { fed += 1 }
+        #expect(fed == 1)
+        s.serve(s.layout.bowl, .eat, seconds: 4, pet: m) { fed += 1 } // masih jalan ke sana
+        run(s, 8, cat())
+        #expect(fed == 1)
+    }
+
+    @Test func careWhileOutCallsHimHomeThenShowsIt() throws {
+        let s = scene(), m = manager(); var fed = 0
+        m.goOut()
+        s.serve(s.layout.bowl, .eat, seconds: 60, pet: m) { fed += 1 }
+        #expect(fed == 1 && m.motion?.goal == .home)
+        s.cameIn(); run(s, 10, cat())
+        #expect(s.pose == .eat)
+    }
+
+    @Test func leavingForgetsOldErrands() {
+        let s = scene()
+        s.go(to: s.layout.door, then: .sit, seconds: 1, leaving: true) { Issue.record("keluar lagi sendiri") }
+        s.wentOut(); s.cameIn(); run(s, 10, cat())
+    }
+
+    @Test func dyingCatGoesLimpAgainAfterPetting() {
+        var c = cat(); c.needs.full = 0
+        let s = scene(); s.play(.roll, seconds: 2); run(s, 4, c)
+        #expect(s.pose == .limp)
+    }
 }

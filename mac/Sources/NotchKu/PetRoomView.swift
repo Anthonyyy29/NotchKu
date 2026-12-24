@@ -71,9 +71,26 @@ final class PetRoomScene: ObservableObject {
         self.leaving = leaving
     }
 
+    /// Rawatnya langsung dihitung; jalan ke perabotnya cuma tampilan (notch bisa keburu nutup)
+    func serve(_ target: Int, _ p: PetPose, seconds: TimeInterval, pet: PetManager, care: (() -> Void)? = nil) {
+        if let care {
+            guard (goal?.pose ?? pose) != p else { return } // masih ngerjain yang ini
+            let tooWeak = pet.state?.look == .dying
+            care()
+            if tooWeak, !pet.isOut { return play(p, seconds: seconds) }
+        }
+        pet.callHome()
+        go(to: target, then: p, seconds: seconds)
+    }
+
+    /// Kucing keluar → urusan di kamar yang belum kelar dilupain
+    func wentOut() { play(.sit, seconds: 0) }
+
     func cameIn() {
+        let errand = goal // diklik waktu dia masih di luar
         x = CGFloat(layout.door - 4)
         play(.sit, seconds: 1)
+        goal = errand
     }
 
     func turnAway(seconds: TimeInterval) {
@@ -108,7 +125,7 @@ final class PetRoomScene: ObservableObject {
             goal = nil
             leaving = false
             if s.look == .dead { x = CGFloat(layout.bed + 46) }
-            if !pose.isLying, time >= until { pose = .limp }
+            if time >= until, !pose.isLying || s.look == .dying { pose = .limp }
             return
         }
         if let g = goal {
@@ -333,19 +350,13 @@ private struct PetRoom: View {
                                ballOut: pet.motion?.ball != nil, sprites: sprites).paint()
             }
             .accessibilityHidden(true)
-            spot("Suruh tidur", l.bed, 46, 24) { scene.go(to: l.bed, then: .sleep, seconds: 9) }
-            spot("Beri makan", l.bowl, 26, 24) {
-                if state.look == .dying { pet.feed(); scene.play(.eat, seconds: 4.5) } // terlalu lemes buat jalan
-                else { scene.go(to: l.bowl, then: .eat, seconds: 4.5) { pet.feed() } }
-            }
+            spot("Suruh tidur", l.bed, 46, 24) { scene.serve(l.bed, .sleep, seconds: 9, pet: pet) }
+            spot("Beri makan", l.bowl, 26, 24) { scene.serve(l.bowl, .eat, seconds: 4.5, pet: pet) { pet.feed() } }
             spot("Main, atau seret bolanya keluar", l.ball, 18, 18) {
                 guard state.look != .dying else { return }
-                scene.go(to: l.ball + 24, then: .ball, seconds: 4.5) { pet.play() }
+                scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play() }
             }
-            spot("Mandikan", l.tub, 40, 26) {
-                if state.look == .dying { pet.bathe(); scene.play(.bath, seconds: 4.5) }
-                else { scene.go(to: l.tub, then: .bath, seconds: 4.5) { pet.bathe() } }
-            }
+            spot("Mandikan", l.tub, 40, 26) { scene.serve(l.tub, .bath, seconds: 4.5, pet: pet) { pet.bathe() } }
             spot(state.caged ? "Lagi dikurung" : pet.isOut ? "Panggil pulang" : "Suruh keluar", l.door, 26, 52) {
                 if pet.isOut { pet.callHome() }
                 else if !state.caged, !stuck { scene.go(to: l.door, then: .sit, seconds: 1, leaving: true) { pet.goOut() } }
@@ -381,7 +392,7 @@ private struct PetRoom: View {
             }
         }
         .onChange(of: layout.width) { scene.resize(layout) }
-        .onChange(of: pet.isOut) { _, out in if !out { scene.cameIn() } }
+        .onChange(of: pet.isOut) { _, out in if out { scene.wentOut() } else { scene.cameIn() } }
         .onChange(of: pet.roomReaction.id) {
             switch pet.roomReaction.reaction {
             case .approach, .walkAway, .run: scene.follow(.sit)

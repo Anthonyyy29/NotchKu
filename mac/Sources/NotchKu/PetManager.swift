@@ -42,7 +42,8 @@ final class PetManager: ObservableObject {
     private var peekLeft: TimeInterval = 0
     private var sleepy = false
     private var musicOn = false
-    private var lastIdle: TimeInterval = 0
+    private var lastTick: Date?
+    private var wasAway = false
     private enum Held { case cat, ball }
     private var held: Held?
     private var samples: [(t: TimeInterval, p: CGPoint)] = []
@@ -85,6 +86,7 @@ final class PetManager: ObservableObject {
             }
             isEnabled = false
             wasOff = true
+            lastTick = nil
             return
         }
         guard !isEnabled else { return }
@@ -242,6 +244,7 @@ final class PetManager: ObservableObject {
     func callHome() {
         guard isOut else { return }
         mind.cancel()
+        homeUntil = clock() + 30 * 60
         motion?.goal = .home
     }
 
@@ -272,6 +275,7 @@ final class PetManager: ObservableObject {
         ensureMotion()
         isOut = true
         motion?.dragged = true
+        motion?.goal = .roam // tadinya lagi pulang? batal
         held = .cat
         isDragging = true
         drag(to: p)
@@ -280,6 +284,7 @@ final class PetManager: ObservableObject {
     func grabBall(at p: CGPoint) {
         guard isEnabled, let s = state, s.life == .alive, s.hunger != .dying else { return }
         ensureMotion()
+        if motion?.goal == .home { motion?.goal = .roam }
         motion?.ball = PetBall(pos: p, held: true)
         held = .ball
         isDragging = true
@@ -311,7 +316,7 @@ final class PetManager: ObservableObject {
         case .ball:
             if inNotch {
                 motion?.ball = nil
-                if isOut { homeUntil = clock() + 30 * 60; callHome() } else { motion = nil }
+                if isOut { callHome() } else { motion = nil }
             } else {
                 // jarinya berhenti dulu sebelum dilepas → ditaruh, bukan dilempar
                 samples.append((clock().timeIntervalSinceReferenceDate, p))
@@ -338,15 +343,18 @@ final class PetManager: ObservableObject {
     func minuteTick(music: Bool, idle: TimeInterval) {
         guard isEnabled, state != nil else { return }
         let musicStarted = music && !musicOn
-        let returned = lastIdle > 3600 && idle < 60
+        // Mac tidur → detaknya berhenti, jadi jeda panjang juga berarti ditinggal
+        if idle > 3600 || lastTick.map({ clock().timeIntervalSince($0) > 3600 }) == true { wasAway = true }
+        let returned = wasAway && idle < 60
+        if returned { wasAway = false }
         musicOn = music
-        lastIdle = idle
+        lastTick = clock()
         advance()
         save()
         guard canLeave, let s = state, !isDragging else { return }
         if returned { react(.returned) } else if musicStarted { react(.music) }
 
-        guard s.needs.missing >= 70, !staysHome, clock() >= homeUntil, clock() >= nextApproach, idle < 60 else { return }
+        guard s.needs.missing >= 70, s.hunger != .weak, !staysHome, clock() >= homeUntil, clock() >= nextApproach, idle < 60 else { return }
         if isOut { if motion?.goal == .roam { motion?.goal = .approach } }
         else if !isPeeking { isPeeking = true; peekLeft = 3 }
     }

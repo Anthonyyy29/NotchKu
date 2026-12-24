@@ -296,7 +296,13 @@ final class NotchViewModel: ObservableObject {
 
     /// Di layar tanpa notch, "pulau" hitam disembunyiin kalau lagi nggak ada aktivitas
     var hideIdleIsland: Bool {
-        !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none
+        Self.hidesIsland(idle: !hasHardwareNotch && settings.hideIdleIsland && !isExpanded && activity == .none,
+                         dragging: pet.isDragging)
+    }
+
+    /// Kucing / bola lagi diseret → pulaunya harus kelihatan, itu pintu rumahnya
+    nonisolated static func hidesIsland(idle: Bool, dragging: Bool) -> Bool {
+        idle && !dragging
     }
 
     /// Lirik lagu yang lagi main udah ketemu & fiturnya nyala
