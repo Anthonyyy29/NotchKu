@@ -7,7 +7,7 @@ import ImageIO
 /// Urutannya = baris di lembar PNG
 enum PetPose: String, CaseIterable {
     case walk, run, sit, sleep, happy, purr, purrLeft, purrlie, purrlieLeft, sulk, drag, yawn, stretch, lick, scratch
-    case roll, shock, limp, eat, bath, ball, music, peek, pounce
+    case roll, shock, limp, eat, bath, ball, music, peek, pounce, claw
 
     var isLying: Bool { [.sleep, .limp, .purrlie, .purrlieLeft, .roll].contains(self) }
 }
@@ -58,6 +58,21 @@ final class PetSprites {
     }
 
     func image(_ pose: PetPose, frame: Int, flip: Bool, look: PetLook) -> CGImage? {
+        drawn(pose, frame: frame, flip: flip, look: look).cgImage
+    }
+
+    /// Dia di dalam kardus (alasnya baris 72): di bawah bibir kardus cuma kelihatan yang ada di dalamnya.
+    /// `duck` = dia turun sekian piksel, minus = naik
+    func boxed(_ pose: PetPose, frame: Int, flip: Bool, look: PetLook, duck: Int) -> CGImage? {
+        let cat = drawn(pose, frame: frame, flip: flip, look: look), (x, y) = (40, 72)
+        var out = PixelGrid(width: Self.grid, height: Self.grid)
+        PetToyArt.boxBack({ out.fill($0, $1, $2, $3, $4) }, x, y)
+        out.draw(cat, dy: duck) { $1 < y - 13 || ($1 < y - 1 && (x - 18..<x + 18).contains($0)) }
+        PetToyArt.boxFront({ out.fill($0, $1, $2, $3, $4) }, x, y)
+        return out.cgImage
+    }
+
+    private func drawn(_ pose: PetPose, frame: Int, flip: Bool, look: PetLook) -> PixelGrid {
         var pose = pose, frame = max(0, frame)
         switch look {
         case .dead: pose = .sit
@@ -111,20 +126,20 @@ final class PetSprites {
             out.fill(x + w - 1, y, 1, h, 0x6fb6dc); out.fill(x, y + h - 1, w, 1, 0x6fb6dc)
         case .normal, .dying: break
         }
-        return out.cgImage
+        return out
     }
 }
 
 // MARK: - Piksel mentah (RGBA premultiplied, baris 0 = atas)
 
-private struct PixelColor {
+struct PixelColor {
     var r, g, b: Double
     mutating func mix(_ r2: Double, _ g2: Double, _ b2: Double, _ k: Double) {
         r += (r2 - r) * k; g += (g2 - g) * k; b += (b2 - b) * k
     }
 }
 
-private struct PixelGrid {
+struct PixelGrid {
     let width, height: Int
     var data: [UInt8]
 
@@ -186,13 +201,14 @@ private struct PixelGrid {
         }
     }
 
-    mutating func draw(_ other: PixelGrid, dy: Int, alpha: Double) {
+    mutating func draw(_ other: PixelGrid, dy: Int, alpha: Double = 1, where shown: (Int, Int) -> Bool = { _, _ in true }) {
         for y in 0..<height where (0..<other.height).contains(y - dy) {
-            for x in 0..<width {
-                let s = ((y - dy) * width + x) * 4
-                guard other.data[s + 3] > 0 else { continue }
-                blend((y * width + x) * 4,
-                      (Double(other.data[s]), Double(other.data[s + 1]), Double(other.data[s + 2])), alpha)
+            for x in 0..<width where shown(x, y) {
+                let s = ((y - dy) * width + x) * 4, d = (y * width + x) * 4
+                let a = Double(other.data[s + 3]) / 255 * alpha
+                guard a > 0 else { continue }
+                for k in 0..<3 { data[d + k] = UInt8(Double(other.data[s + k]) * alpha + Double(data[d + k]) * (1 - a)) }
+                data[d + 3] = UInt8(255 * a + Double(data[d + 3]) * (1 - a))
             }
         }
     }

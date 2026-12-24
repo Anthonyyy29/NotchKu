@@ -66,4 +66,59 @@ struct PetSpritesTests {
         s.setFrozen(true, at: now); #expect(s.look == .frozen)
         s.life = .dead; #expect(s.look == .dead)
     }
+
+    // MARK: Kardus & mainan
+
+    private func alpha(_ px: [UInt8], _ x: Int, _ y: Int) -> UInt8 { px[(y * 80 + x) * 4 + 3] }
+
+    /// Alasnya baris 72, bibirnya baris 59, lipatannya melebar sampai kolom 14…65
+    @Test(arguments: PetBreed.allCases) func boxHidesTheCatBelowItsRim(_ b: PetBreed) throws {
+        let s = try #require(PetSprites(breed: b, folder: Self.folder))
+        for p in [PetPose.sit, .sleep, .purrlie, .claw, .roll, .purr] {
+            for flip in [false, true] {
+                let px = pixels(s.boxed(p, frame: 3, flip: flip, look: .normal, duck: 0))
+                let stray = (59..<80).flatMap { y in (0..<80).map { ($0, y) } }
+                    .filter { x, y in (x < 14 || x > 65 || y > 71) && alpha(px, x, y) > 0 }
+                #expect(stray.isEmpty, "\(b) \(p)")
+                // lakban di dinding depannya nggak ketutup kucing
+                #expect(Array(px[(65 * 80 + 40) * 4..<(65 * 80 + 40) * 4 + 3]) == [0xd8, 0xb0, 0x7a])
+            }
+        }
+    }
+
+    @Test(arguments: PetBreed.allCases) func duckingLeavesOnlyTheTopOfHisHead(_ b: PetBreed) throws {
+        let s = try #require(PetSprites(breed: b, folder: Self.folder))
+        func above(_ duck: Int) -> Int {
+            let px = pixels(s.boxed(.sit, frame: 0, flip: false, look: .normal, duck: duck))
+            return (0..<55).reduce(0) { n, y in n + (0..<80).filter { alpha(px, $0, y) > 0 }.count }
+        }
+        #expect(above(12) < above(0) * 3 / 4 && above(12) > 100)
+    }
+
+    @Test func everyToyHasAPicture() throws {
+        let looks: [PetToyLook] = [.ball, .mouse(flip: false, tail: nil), .mouse(flip: true, tail: 3), .wand(dir: 1, dx: 0, dy: 24),
+                                   .wand(dir: -1, dx: -30, dy: 20), .wandDown(dir: 1), .box]
+        var seen = Set<Data>()
+        for look in looks {
+            let image = try #require(PetToyArt.image(look))
+            #expect(image.width == PetToyArt.grid && image.height == PetToyArt.grid)
+            let data = try #require(image.dataProvider?.data as Data?)
+            #expect(stride(from: 3, to: data.count, by: 4).filter { data[$0] > 0 }.count > 40, "\(look)")
+            seen.insert(data)
+        }
+        #expect(seen.count == looks.count)
+    }
+
+    /// Sejauh apa pun bulunya ketinggalan, gambarnya tetap muat di panelnya
+    @Test func wandFitsItsPicture() throws {
+        let r = PetToyArt.leash
+        for (dx, dy) in [(r, 0), (-r, 0), (0, r), (0, -r)] {
+            for dir in [1, -1] {
+                let image = try #require(PetToyArt.image(.wand(dir: dir, dx: dx, dy: dy)))
+                let data = try #require(image.dataProvider?.data as Data?), g = PetToyArt.grid
+                func filled(_ x: Int, _ y: Int) -> Bool { data[(y * g + x) * 4 + 3] > 0 }
+                #expect((0..<g).allSatisfy { !filled($0, 0) && !filled($0, g - 1) && !filled(0, $0) && !filled(g - 1, $0) })
+            }
+        }
+    }
 }
