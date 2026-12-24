@@ -247,6 +247,15 @@ struct PetToyTests {
         #expect(!m.passesClicks)
     }
 
+    /// Lagi dielus lalu dipanggil pulang → senangnya diselesaikan, habis itu pulang
+    @Test func calledHomeWhileBeingPettedStillGoesHome() {
+        var m = cat(); m.play(.sit, seconds: 60)
+        #expect(rub(&m) == [.petted])
+        m.afterPetting(.follow)
+        m.goal = .home
+        #expect(run(&m, 20, PetInput(cursor: CGPoint(x: 300, y: 200))).contains(.arrivedHome))
+    }
+
     /// Jendelanya cuma menggambar halus kalau mainannya bilang lagi bergerak
     @Test func aFallingBoxCountsAsMoving() {
         var box = PetToy(.box, at: CGPoint(x: 700, y: 890))

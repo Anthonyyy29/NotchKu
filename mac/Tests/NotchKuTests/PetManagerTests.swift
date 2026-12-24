@@ -384,6 +384,13 @@ struct PetManagerTests {
         #expect(m.motion?.dragged == true && m.motion?.stay == nil && m.motion?.toy?.held == false)
     }
 
+    /// Kardus dikeluarkan waktu dia lagi menerkam kursor → begitu di dalam, dia & kardusnya tetap bisa dipegang
+    @Test func boxTakenOutMidPrankCanStillBeGrabbed() {
+        let m = manager { $0.cheeky = 100 }; m.goOut(); minutes(m, 1); #expect(m.motion?.goal == .prank)
+        putOut(m, .box); frames(m, 8)
+        #expect(m.motion?.stay != nil && m.motion?.passesClicks == false)
+    }
+
     @Test func wandBringsHimOutWhileStillHeld() {
         let m = manager(); m.grabToy(.wand, at: desk); #expect(m.isOut && m.isDragging)
         let caged = manager(); caged.setCaged(true); caged.grabToy(.wand, at: desk)

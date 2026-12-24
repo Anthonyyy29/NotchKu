@@ -352,7 +352,7 @@ final class PetManager: ObservableObject {
     func grabToy(_ kind: PetToy.Kind, at p: CGPoint) {
         guard isEnabled, let s = state, s.life == .alive, s.hunger != .dying else { return }
         ensureMotion()
-        if motion?.goal == .home { motion?.goal = .roam }
+        if motion?.goal == .home || motion?.goal == .prank { motion?.goal = .roam }
         if motion?.toy?.kind == kind { motion?.toy?.grab() } else { motion?.toy = PetToy(kind, at: p, held: true) }
         held = .toy
         isDragging = true

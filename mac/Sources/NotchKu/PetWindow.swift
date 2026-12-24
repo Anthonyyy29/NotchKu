@@ -111,8 +111,9 @@ final class PetWindow {
         var asleep = false
         if let m = pet.motion {
             let mouse = NSEvent.mouseLocation
-            let toyMoves = m.toy.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 } ?? false
-            busy = busy || toyMoves || (pet.isOut && ([.walk, .run, .pounce].contains(m.pose) || m.isPlaying || m.isPetting
+            // kursornya mendekat → siap dipegang
+            let toyBusy = m.toy.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 || hypot(mouse.x - $0.pos.x, mouse.y - $0.pos.y) < 150 } ?? false
+            busy = busy || toyBusy || (pet.isOut && ([.walk, .run, .pounce].contains(m.pose) || m.isPlaying || m.isPetting
                 || hypot(mouse.x - m.pos.x, mouse.y - m.pos.y - 50) < 150))
             asleep = m.pose == .sleep || !pet.isOut
         }
