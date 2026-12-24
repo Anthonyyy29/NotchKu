@@ -352,7 +352,8 @@ private struct PetRoom: View {
             .accessibilityHidden(true)
             spot("Suruh tidur", l.bed, 46, 24) { scene.serve(l.bed, .sleep, seconds: 9, pet: pet) }
             spot("Beri makan", l.bowl, 26, 24) { scene.serve(l.bowl, .eat, seconds: 4.5, pet: pet) { pet.feed() } }
-            spot("Main, atau seret bolanya keluar", l.ball, 18, 18) {
+            spot(pet.motion?.ball != nil ? "Ambil bolanya" : "Main, atau seret bolanya keluar", l.ball, 18, 18) {
+                guard pet.motion?.ball == nil else { return pet.fetchBall() }
                 guard state.look != .dying else { return }
                 scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play() }
             }

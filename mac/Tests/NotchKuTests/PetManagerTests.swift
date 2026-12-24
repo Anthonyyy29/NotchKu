@@ -210,4 +210,30 @@ struct PetManagerTests {
         m.grabBall(at: desk); frames(m, 10)
         #expect(m.isDragging && m.motion?.ball != nil)
     }
+
+    // MARK: Bola nggak ikut hilang waktu kucingnya pulang
+
+    @Test(arguments: ["dipanggil", "dikurung", "diseret"]) func ballStaysOutWhenCatGoesHome(_ how: String) {
+        let m = manager(); throwBall(m); frames(m, 2)
+        switch how {
+        case "dipanggil": m.callHome(); frames(m, 10)
+        case "dikurung": m.setCaged(true)
+        default: m.grabCat(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        }
+        #expect(!m.isOut && m.motion?.ball != nil && m.motion?.ball?.held == false)
+        m.setCaged(false); m.goOut()
+        #expect(abs((m.motion?.pos.x ?? 0) - 720) < 1) // keluarnya tetap dari pintu
+    }
+
+    @Test func ballGoesAwayWhenItCannotBePlayedWith() {
+        let a = manager(); throwBall(a); a.setFrozen(true); #expect(a.motion == nil)
+        let b = manager(); throwBall(b); b.setEnabled(false); #expect(b.motion == nil)
+    }
+
+    @Test func ballCanBeFetchedFromTheRoom() {
+        let m = manager(); throwBall(m); m.fetchBall()
+        #expect(m.motion?.ball == nil && m.isOut)
+        m.setCaged(true); throwBall(m); m.fetchBall()
+        #expect(m.motion == nil)
+    }
 }

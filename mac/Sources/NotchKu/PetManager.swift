@@ -81,7 +81,7 @@ final class PetManager: ObservableObject {
         guard on else {
             if isEnabled {
                 advance()
-                enterHome()
+                enterHome(keepBall: false)
                 save()
             }
             isEnabled = false
@@ -214,7 +214,7 @@ final class PetManager: ObservableObject {
         guard isEnabled, (state?.life == .frozen) != on else { return }
         advance()
         interrupt()
-        if on { enterHome() }
+        if on { enterHome(keepBall: false) }
         state?.setFrozen(on, at: clock())
         if on { save() } else { react(.thawed) }
     }
@@ -254,9 +254,15 @@ final class PetManager: ObservableObject {
         }
     }
 
-    /// Kucing pulang → bolanya ikut masuk kamar
-    private func enterHome() {
+    /// Bolanya tetap di layar, kecuali memang nggak bisa dimainin lagi (beku, mati, fitur dimatiin)
+    private func enterHome(keepBall: Bool = true) {
+        let ball = keepBall ? motion?.ball : nil
         motion = nil
+        if let ball {
+            ensureMotion() // mulai lagi dari pintu
+            motion?.ball = ball
+            motion?.ball?.held = false
+        }
         isOut = false
         isPeeking = false
         held = nil
@@ -265,6 +271,12 @@ final class PetManager: ObservableObject {
     }
 
     private func interrupt() { mind.cancel() }
+
+    /// Bola di layar diambil lagi dari kamar
+    func fetchBall() {
+        objectWillChange.send()
+        if isOut { motion?.ball = nil } else { motion = nil }
+    }
 
     // MARK: Seret
 
@@ -335,7 +347,7 @@ final class PetManager: ObservableObject {
         state?.advance(to: clock(), resting: !isOut || asleep, music: musicOn)
         if state?.life == .dead {
             interrupt()
-            enterHome()
+            enterHome(keepBall: false)
         }
     }
 

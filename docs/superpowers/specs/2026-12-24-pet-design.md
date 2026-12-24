@@ -55,6 +55,8 @@ waktu ke waktu. Notch adalah rumahnya.
   - Dia lari keluar lewat pintu, mengejar, berburu, lalu menepuk bola. Setelah 6 tepukan dia capek dan berguling;
     bola disentuh user lagi → main lagi.
   - Bola ditahan user → dia mengikuti dan menunggu di dekatnya. Bola dimasukkan ke notch → dia ikut pulang.
+  - Kucing pulang (dipanggil, dirawat, dikurung, diseret) → bola tetap di layar. Diambil lagi dengan diseret ke notch
+    atau menekan tempat bola di kamar.
   - Dikurung → bola bisa keluar, dia tidak. Beku, sekarat, atau mati → bola tidak bisa diambil.
   - Yang bisa diklik hanya bolanya, area di sekitarnya tembus.
 - User sedang mengetik (tombol terakhir < 3 detik lalu) → tidak mendekati kursor.
