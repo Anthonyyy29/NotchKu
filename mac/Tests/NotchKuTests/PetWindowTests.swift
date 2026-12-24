@@ -11,7 +11,7 @@ struct PetWindowTests {
     }
 
     @Test func onlyDrawnPixelsAreGrabbable() throws {
-        let sprites = try #require(PetSprites(breed: .tiga, folder: PetSpritesTests.folder))
+        let sprites = try PetSpritesTests.sprites(.tiga)
         let image = try #require(sprites.image(.sit, frame: 5, flip: false, look: .normal))
         let size: CGFloat = 160
         // titik dari kiri-bawah panel 160 pt

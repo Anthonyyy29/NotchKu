@@ -9,6 +9,15 @@ struct PetSpritesTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Support/Pet")
 
+    private static var loaded: [PetBreed: PetSprites] = [:]
+    /// Tiap lembar cukup dimuat sekali: tes lain ikut antre di main thread
+    static func sprites(_ b: PetBreed) throws -> PetSprites {
+        if let s = loaded[b] { return s }
+        let s = try #require(PetSprites(breed: b, folder: folder))
+        loaded[b] = s
+        return s
+    }
+
     func pixels(_ image: CGImage?) -> [UInt8] {
         var buf = [UInt8](repeating: 0, count: 80 * 80 * 4)
         guard let image else { return [] }
@@ -20,7 +29,7 @@ struct PetSpritesTests {
     }
 
     @Test(arguments: PetBreed.allCases) func everyPoseHasPixels(_ b: PetBreed) throws {
-        let s = try #require(PetSprites(breed: b, folder: Self.folder))
+        let s = try Self.sprites(b)
         for p in PetPose.allCases {
             let px = pixels(s.image(p, frame: 0, flip: false, look: .normal))
             #expect(stride(from: 3, to: px.count, by: 4).filter { px[$0] > 0 }.count > 150, "\(p)")
@@ -28,7 +37,7 @@ struct PetSpritesTests {
     }
 
     @Test func frameWrapsAndMissingFolderIsNil() throws {
-        let s = try #require(PetSprites(breed: .oren, folder: Self.folder))
+        let s = try Self.sprites(.oren)
         let one = pixels(s.image(.walk, frame: 1, flip: false, look: .normal))
         #expect(pixels(s.image(.walk, frame: 31, flip: false, look: .normal)) == one)
         #expect(pixels(s.image(.walk, frame: 5, flip: false, look: .normal)) != one)
@@ -36,7 +45,7 @@ struct PetSpritesTests {
     }
 
     @Test func flipMirrors() throws {
-        let s = try #require(PetSprites(breed: .oren, folder: Self.folder))
+        let s = try Self.sprites(.oren)
         let a = pixels(s.image(.walk, frame: 1, flip: false, look: .normal))
         let b = pixels(s.image(.walk, frame: 1, flip: true, look: .normal))
         var mismatches = 0
@@ -50,7 +59,7 @@ struct PetSpritesTests {
     }
 
     @Test func looksChangePixels() throws {
-        let s = try #require(PetSprites(breed: .siam, folder: Self.folder))
+        let s = try Self.sprites(.siam)
         let n = pixels(s.image(.sit, frame: 1, flip: false, look: .normal))
         for l in [PetLook.dirty, .dying, .frozen, .dead] {
             #expect(pixels(s.image(.sit, frame: 1, flip: false, look: l)) != n)
@@ -73,7 +82,7 @@ struct PetSpritesTests {
 
     /// Alasnya baris 72, bibirnya baris 59, lipatannya melebar sampai kolom 14…65
     @Test(arguments: PetBreed.allCases) func boxHidesTheCatBelowItsRim(_ b: PetBreed) throws {
-        let s = try #require(PetSprites(breed: b, folder: Self.folder))
+        let s = try Self.sprites(b)
         for p in [PetPose.sit, .sleep, .purrlie, .claw, .roll, .purr] {
             for flip in [false, true] {
                 let px = pixels(s.boxed(p, frame: 3, flip: flip, look: .normal, duck: 0))
@@ -87,7 +96,7 @@ struct PetSpritesTests {
     }
 
     @Test(arguments: PetBreed.allCases) func duckingLeavesOnlyTheTopOfHisHead(_ b: PetBreed) throws {
-        let s = try #require(PetSprites(breed: b, folder: Self.folder))
+        let s = try Self.sprites(b)
         func above(_ duck: Int) -> Int {
             let px = pixels(s.boxed(.sit, frame: 0, flip: false, look: .normal, duck: duck))
             return (0..<55).reduce(0) { n, y in n + (0..<80).filter { alpha(px, $0, y) > 0 }.count }
