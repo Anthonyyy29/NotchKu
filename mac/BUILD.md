@@ -277,15 +277,20 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
 - **Vault** (`Vault.swift`, mati dari awal): foto di `~/Library/Application Support/NotchKu/.vault/`, disembunyikan dan
   dikunci Touch ID di app, tapi **tidak dienkripsi**. Foldernya baru dibuat waktu fiturnya dinyalain.
 - **Pet kucing** (mati dari awal, Pengaturan → Pet): kucing piksel yang tinggal di tab Pet dan bisa jalan-jalan di layar.
-  - `PetCore` (kebutuhan & keadaan), `PetMotion` (jalan, elus, bola), dan `PetMind` (emosi) murni aturan, jadi bisa dites
-    tanpa layar. `PetManager` nyambungin semuanya, `PetWindow` = panel kucing & bola, `PetRoomView` = tab kamarnya.
-  - Data: `~/Library/Application Support/NotchKu/pet.json`. Kalau rusak dipindah ke `pet.rusak-<waktu>.json`.
+  - Murni aturan, jadi bisa dites tanpa layar: `PetCore` (kebutuhan & keadaan), `PetTraits` (karakter: enam slider, delapan
+    template, dan semua angka yang turun dari situ), `PetMotion` (jalan, elus, main), `PetToy` (gerak mainannya), dan
+    `PetMind` (emosi). `PetManager` nyambungin semuanya, `PetWindow` = panel kucing & mainan, `PetRoomView` = tab kamar
+    dan pengaturannya.
+  - Mainan: bola, tikus, tongkat bulu, kardus. Tempatnya di kamar atau di layar (satu dalam satu waktu), nggak pernah hilang
+    sendiri. Tiang garuk cuma di kamar.
+  - Data: `~/Library/Application Support/NotchKu/pet.json`. Kalau rusak dipindah ke `pet.rusak-<waktu>.json`. Nggak ada
+    `ownTraits` di situ = karakternya khas rasnya.
   - Waktu Mac mati/tidur dihitung maks 8 jam dan nggak pernah bikin mati. Fitur dimatiin = beku.
   - Emosi: aturan nyaring 3 tingkah, model bawaan macOS 26 (FoundationModels) milih satu; tanpa model → acak berbobot.
-  - Timer cuma jalan kalau kucing/bola di luar: 30×/detik waktu gerak, 10× diam, 4× tidur. Terukur di M5: +0% di rumah,
-    +1,1% duduk/tidur di luar, +4,1% jalan terus (persen dari satu inti).
-  - Gambar: `Support/Pet/*.png`, dibikin dari mockup di `docs/superpowers/specs/` pakai `python3 Support/Pet/make-sprites.py`
-    (butuh Chrome). `build.sh` nyalin PNG-nya ke dalam app.
+  - Timer cuma jalan kalau kucing/mainan di luar: 30×/detik waktu gerak, 10× diam, 4× tidur. Terukur di M5 (persen dari satu
+    inti, panelnya di luar layar): 0% di rumah, 0,3–0,6% tidur/duduk/di kardus, 2,7% jalan terus, 2,4–3,6% main.
+  - Gambar mainannya dari kode (`PetToyArt`). Kucingnya `Support/Pet/*.png`, dibikin dari mockup di `docs/superpowers/specs/`
+    pakai `python3 Support/Pet/make-sprites.py` (butuh Chrome). `build.sh` nyalin PNG-nya ke dalam app.
 
 ### Pengaturan (`AppSettings`, semua di UserDefaults)
 `showNowPlaying`, `showCalendar`, `showShelf`, `showMirror`, `musicActivity`,
