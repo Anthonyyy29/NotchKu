@@ -81,6 +81,9 @@ final class AppSettings: ObservableObject {
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
     @Published var showVault: Bool { didSet { d.set(showVault, forKey: "showVault") } }
+    @Published var showPet: Bool { didSet { d.set(showPet, forKey: "showPet") } }
+    @Published var petStaysHome: Bool { didSet { d.set(petStaysHome, forKey: "petStaysHome") } }
+    @Published var petUsesModel: Bool { didSet { d.set(petUsesModel, forKey: "petUsesModel") } }
     @Published var showDownloader: Bool { didSet { d.set(showDownloader, forKey: "showDownloader") } }
     @Published var downloaderDefaultYouTubeFormat: String { didSet { d.set(downloaderDefaultYouTubeFormat, forKey: "downloaderDefaultYouTubeFormat") } }
     @Published var downloaderCookiesPath: String { didSet { d.set(downloaderCookiesPath, forKey: "downloaderCookiesPath") } }
@@ -134,6 +137,9 @@ final class AppSettings: ObservableObject {
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
         showVault = bool("showVault", false)
+        showPet = bool("showPet", false)
+        petStaysHome = bool("petStaysHome", false)
+        petUsesModel = bool("petUsesModel", true)
         showDownloader = bool("showDownloader", true)
         let savedYTFormat = string("downloaderDefaultYouTubeFormat")
         downloaderDefaultYouTubeFormat = savedYTFormat == "audio" ? "audio" : "video"
@@ -172,6 +178,9 @@ final class AppSettings: ObservableObject {
         showShelf = true
         showMirror = true
         showVault = false
+        showPet = false
+        petStaysHome = false
+        petUsesModel = true
         showDownloader = true
         downloaderDefaultYouTubeFormat = "video"
         downloaderCookiesPath = ""

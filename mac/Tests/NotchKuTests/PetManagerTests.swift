@@ -1,0 +1,166 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import NotchKu
+
+@MainActor
+struct PetManagerTests {
+    final class Clock { var now = Date(timeIntervalSince1970: 1_800_000_000) }
+    let clock = Clock()
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pet-test-\(UUID().uuidString)")
+    var file: URL { dir.appendingPathComponent("pet.json") }
+    let away = PetInput(cursor: CGPoint(x: -500, y: -500))
+    let desk = CGPoint(x: 400, y: 300)
+
+    func manager(adopted: Bool = true) -> PetManager {
+        let m = PetManager(file: file, clock: { [clock] in clock.now }, mind: PetMind(chooser: nil))
+        m.setScreen(CGRect(x: 0, y: 0, width: 1440, height: 900), door: CGPoint(x: 720, y: 868))
+        m.setEnabled(true)
+        if adopted { m.adopt(name: "Mochi", breed: .tiga) }
+        return m
+    }
+    func minutes(_ m: PetManager, _ n: Int) {
+        for _ in 0..<n { clock.now += 60; m.minuteTick(music: false, idle: 0) }
+    }
+    func frames(_ m: PetManager, _ seconds: Double) {
+        for _ in 0..<Int(seconds * 30) { m.frame(1 / 30, input: away) }
+    }
+
+    // MARK: Simpan
+
+    @Test func savesAndReloads() {
+        let a = manager(); a.feed(); a.setFrozen(true)
+        let b = manager(adopted: false)
+        #expect(b.state != nil && b.state == a.state)
+    }
+
+    @Test func corruptFileIsSetAside() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "rusak".write(to: file, atomically: true, encoding: .utf8)
+        #expect(manager(adopted: false).state == nil)
+        let kept = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pet.rusak-") }
+        #expect(try kept.map { try String(contentsOf: $0, encoding: .utf8) } == ["rusak"])
+    }
+
+    @Test func outOfRangeNumbersAreClamped() throws {
+        _ = manager()
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var needs = try #require(json["needs"] as? [String: Any])
+        needs["full"] = 900; needs["missing"] = -5
+        json["needs"] = needs
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+        let m = manager(adopted: false)
+        #expect(m.state?.needs.full == 100 && m.state?.needs.missing == 0)
+    }
+
+    @Test(arguments: ["", "   ", "tigabelashuru"]) func badNamesRejected(_ name: String) {
+        let m = manager(adopted: false); m.adopt(name: name, breed: .oren)
+        #expect(m.state == nil)
+    }
+
+    @Test func offMeansNoFileTouched() {
+        let m = PetManager(file: file, clock: { [clock] in clock.now }, mind: PetMind(chooser: nil))
+        m.setEnabled(false); m.save()
+        #expect(!FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    @Test func disabledTimeDoesNotCount() {
+        let m = manager(); let before = m.state?.needs
+        m.setEnabled(false); clock.now += 7 * 86_400; m.setEnabled(true)
+        m.minuteTick(music: false, idle: 0)
+        #expect(m.state?.needs == before)
+    }
+
+    // MARK: Keluar & pulang
+
+    @Test func missesYouComesOut() {
+        let m = manager(); minutes(m, 290); #expect(!m.isPeeking)
+        minutes(m, 15); #expect(m.isPeeking && !m.isOut)
+        frames(m, 4); #expect(m.isOut && m.motion?.goal == .approach)
+    }
+
+    @Test func staysHomeNeverLeaves() {
+        let m = manager(); m.staysHome = true; minutes(m, 400); frames(m, 4)
+        #expect(!m.isOut)
+    }
+
+    @Test func cagedNeverLeaves() {
+        let m = manager(); m.setCaged(true); minutes(m, 400); frames(m, 4); m.goOut(); m.grabCat(at: desk)
+        #expect(!m.isOut)
+    }
+
+    @Test func draggedHomeStaysThirtyMinutes() {
+        let m = manager(); minutes(m, 305); frames(m, 4); #expect(m.isOut)
+        m.grabCat(at: desk); #expect(m.isDragging)
+        m.drag(to: CGPoint(x: 720, y: 880)); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        #expect(!m.isOut && !m.isDragging)
+        minutes(m, 29); frames(m, 4); #expect(!m.isOut)
+        minutes(m, 2); frames(m, 4); #expect(m.isOut)
+    }
+
+    @Test func droppedOutsideKeepsRoaming() {
+        let m = manager(); m.grabCat(at: desk); m.drag(to: desk); m.drop(at: desk, inNotch: false); frames(m, 1)
+        #expect(m.isOut && !m.isDragging && m.motion?.pose != .drag)
+    }
+
+    @Test func ignoredCatWaitsTenMinutes() {
+        let m = manager(); minutes(m, 305); frames(m, 4)
+        for _ in 0..<(60 * 30) where m.motion?.goal == .approach {
+            m.frame(1 / 30, input: PetInput(cursor: CGPoint(x: 700, y: 400)))
+        }
+        #expect(m.motion?.goal == .roam)
+        minutes(m, 9); #expect(m.motion?.goal == .roam)
+        minutes(m, 2); #expect(m.motion?.goal == .approach)
+    }
+
+    @Test func freezeWhileOutGoesHome() {
+        let m = manager(); m.goOut(); #expect(m.isOut); m.setFrozen(true)
+        #expect(!m.isOut && m.motion == nil)
+        m.goOut(); #expect(!m.isOut)
+    }
+
+    @Test func diesAtHomeEvenIfItWasOut() {
+        let m = manager(); m.goOut(); minutes(m, 75 * 60)
+        #expect(m.state?.life == .dead && !m.isOut)
+        m.revive(); #expect(m.state?.life == .alive)
+    }
+
+    // MARK: Bola
+
+    func throwBall(_ m: PetManager) {
+        m.grabBall(at: CGPoint(x: 720, y: 800)); m.drag(to: desk); m.drop(at: desk, inNotch: false)
+    }
+
+    @Test func ballLuresCatOut() {
+        let m = manager(); throwBall(m); #expect(m.isOut)
+        let happy = m.state!.needs.happy
+        frames(m, 10); #expect(m.state!.needs.happy > happy)
+    }
+
+    @Test func ballInNotchBringsCatHome() {
+        let m = manager(); throwBall(m); frames(m, 1)
+        m.grabBall(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        #expect(m.motion?.ball == nil && m.motion?.goal == .home)
+        frames(m, 10); #expect(!m.isOut)
+    }
+
+    @Test func cagedCatIgnoresBall() {
+        let m = manager(); m.setCaged(true); throwBall(m); frames(m, 5)
+        #expect(m.motion?.ball != nil && m.motion?.ball?.hits == 0 && !m.isOut)
+    }
+
+    @Test func frozenBallCannotBeTaken() {
+        let m = manager(); m.setFrozen(true); m.grabBall(at: desk)
+        #expect(m.motion?.ball == nil && !m.isDragging)
+    }
+
+    // MARK: Elus
+
+    @Test func hurtCatTurnsAwayOnce() {
+        let m = manager(); m.setCaged(true); minutes(m, 125); m.setCaged(false)
+        #expect(m.state?.hurt == .hurt)
+        #expect(!m.petted(lying: false)); #expect(m.petted(lying: false))
+        #expect(m.state?.hurt == PetHurt.none)
+    }
+}

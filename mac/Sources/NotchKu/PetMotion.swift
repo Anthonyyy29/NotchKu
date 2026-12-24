@@ -143,10 +143,15 @@ struct PetMotion {
     }
     private var run = false
 
-    mutating func step(_ dt: TimeInterval, input: PetInput) -> [PetMotionEvent] {
-        time += dt
+    /// Cuma bolanya yang di luar (kucingnya dikurung)
+    mutating func rollBall(_ dt: TimeInterval) {
         let area = ballArea
         ball?.roll(dt, in: area)
+    }
+
+    mutating func step(_ dt: TimeInterval, input: PetInput) -> [PetMotionEvent] {
+        time += dt
+        rollBall(dt)
         if dragged {
             pose = .drag
             flip = false

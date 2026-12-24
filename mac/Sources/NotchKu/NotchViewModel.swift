@@ -73,6 +73,7 @@ final class NotchViewModel: ObservableObject {
     let downloads: DownloadsWatcher
     let downloader: DownloaderManager
     let vault = VaultStore()
+    let pet = PetManager()
 
     var openSettings: (() -> Void)?
 
@@ -168,6 +169,18 @@ final class NotchViewModel: ObservableObject {
 
         settings.$showVault
             .sink { [weak self] on in on ? self?.vault.activate() : self?.vault.lock() }
+            .store(in: &cancellables)
+
+        settings.$petStaysHome
+            .sink { [weak self] on in self?.pet.staysHome = on }
+            .store(in: &cancellables)
+
+        settings.$petUsesModel
+            .sink { [weak self] on in self?.pet.usesModel = on }
+            .store(in: &cancellables)
+
+        settings.$showPet
+            .sink { [weak self] on in self?.pet.setEnabled(on) }
             .store(in: &cancellables)
 
         settings.$showClipboard

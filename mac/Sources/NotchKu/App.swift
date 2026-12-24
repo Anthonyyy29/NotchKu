@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         viewModel?.downloader.shutdown()
+        viewModel?.pet.save()
     }
 
     private func setupStatusItem() {
