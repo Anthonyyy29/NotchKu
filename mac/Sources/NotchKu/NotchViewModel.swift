@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable {
-        case home, shelf, clipboard, reminders, mirror
+        case home, shelf, clipboard, reminders, downloader, mirror
 
         var icon: String {
             switch self {
@@ -12,6 +12,7 @@ final class NotchViewModel: ObservableObject {
             case .shelf: return "tray.full.fill"
             case .clipboard: return "doc.on.clipboard.fill"
             case .reminders: return "checklist"
+            case .downloader: return "arrow.down.circle.fill"
             case .mirror: return "camera.fill"
             }
         }
@@ -22,13 +23,14 @@ final class NotchViewModel: ObservableObject {
             case .shelf: return "Shelf"
             case .clipboard: return "Clipboard"
             case .reminders: return "Reminder"
+            case .downloader: return "Download"
             case .mirror: return "Mirror"
             }
         }
     }
 
     enum Activity: Equatable {
-        case none, music, charging, file, recording
+        case none, music, charging, downloading, file, recording
     }
 
     /// File yang barusan masuk (screenshot / download) — tampil sebentar waktu notch nutup
@@ -67,6 +69,7 @@ final class NotchViewModel: ObservableObject {
     let clipboard: ClipboardManager
     let screenshots: ScreenshotWatcher
     let downloads: DownloadsWatcher
+    let downloader: DownloaderManager
 
     var openSettings: (() -> Void)?
 
@@ -86,6 +89,7 @@ final class NotchViewModel: ObservableObject {
         clipboard = ClipboardManager()
         screenshots = ScreenshotWatcher()
         downloads = DownloadsWatcher()
+        downloader = DownloaderManager()
 
         nowPlaying.$isPlaying
             .removeDuplicates()
@@ -191,9 +195,48 @@ final class NotchViewModel: ObservableObject {
             guard let self, plugged, self.settings.chargingActivity else { return }
             self.flashCharging()
         }
+
+        downloader.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        settings.$downloaderDefaultYouTubeFormat
+            .sink { [weak self] raw in
+                self?.downloader.selectedYouTubeFormat = YouTubeFormat(rawValue: raw) ?? .video
+            }
+            .store(in: &cancellables)
+
+        settings.$downloaderCookiesPath
+            .sink { [weak self] path in self?.downloader.cookiesPath = path }
+            .store(in: &cancellables)
+
+        downloader.onWillPlaceFile = { [weak self] name in
+            self?.downloads.ignore(name)
+        }
+
+        downloader.onCompleted = { [weak self] urls in
+            guard let self else { return }
+            if self.settings.showShelf { self.shelf.add(urls) }
+            if self.settings.downloadNotify, let first = urls.first {
+                self.flashFile(first, kind: .download)
+            }
+        }
     }
 
     var expandedSize: CGSize { settings.notchSize.size }
+
+    /// Tahan notch tetap kebuka hanya saat sedang di tab Download & sedang mengetik atau konfirmasi playlist
+    nonisolated static func shouldHoldOpenForDownloader(tab: Tab, isConfirming: Bool, isEditingInput: Bool) -> Bool {
+        tab == .downloader && (isConfirming || isEditingInput)
+    }
+
+    var shouldHoldOpenForDownloader: Bool {
+        Self.shouldHoldOpenForDownloader(
+            tab: tab,
+            isConfirming: downloader.isConfirming,
+            isEditingInput: downloader.isEditingInput
+        )
+    }
 
     var visibleTabs: [Tab] {
         var tabs: [Tab] = []
@@ -201,6 +244,7 @@ final class NotchViewModel: ObservableObject {
         if settings.showShelf { tabs.append(.shelf) }
         if settings.showClipboard { tabs.append(.clipboard) }
         if settings.showRemindersTab { tabs.append(.reminders) }
+        if settings.showDownloader { tabs.append(.downloader) }
         if settings.showMirror { tabs.append(.mirror) }
         return tabs
     }
@@ -209,6 +253,7 @@ final class NotchViewModel: ObservableObject {
     var activity: Activity {
         if camera.isRecording { return .recording }
         if showCharging && settings.chargingActivity { return .charging }
+        if downloader.isActive { return .downloading }
         if fileFlash != nil { return .file }
         if settings.musicActivity && settings.showNowPlaying && nowPlaying.isPlaying { return .music }
         return .none

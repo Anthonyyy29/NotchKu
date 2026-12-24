@@ -102,6 +102,7 @@ struct ClosedActivityView: View {
     @EnvironmentObject var camera: CameraManager
     @EnvironmentObject var np: NowPlayingManager
     @EnvironmentObject var battery: BatteryManager
+    @EnvironmentObject var downloader: DownloaderManager
 
     var body: some View {
         if vm.showLyricsInIsland {
@@ -153,6 +154,23 @@ struct ClosedActivityView: View {
                             .foregroundStyle(.red)
                     }
                 }
+            case .downloading:
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.cyan)
+                    .modifier(Pulse())
+                Spacer(minLength: 0)
+                if let p = downloader.activeProgress {
+                    Text("\(Int((p * 100).rounded()))%")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.cyan)
+                } else {
+                    Text(downloader.pendingCount > 1 ? "\(downloader.pendingCount)" : "…")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.cyan)
+                }
             case .none:
                 EmptyView()
             }
@@ -167,13 +185,30 @@ struct ExpandedView: View {
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var battery: BatteryManager
 
+    static func tabLayout(count: Int, expandedWidth: CGFloat, notchWidth: CGFloat) -> (width: CGFloat, spacing: CGFloat) {
+        guard count > 0 else { return (28, 6) }
+        let available = max(0, (expandedWidth - 44 - notchWidth) / 2)
+        let preferredWidth: CGFloat = count <= 5 ? 28 : (count == 6 ? 24 : 22)
+        let preferredSpacing: CGFloat = count <= 5 ? 6 : (count == 6 ? 4 : 3)
+        let needed = CGFloat(count) * preferredWidth + CGFloat(max(0, count - 1)) * preferredSpacing
+        if needed <= available {
+            return (preferredWidth, preferredSpacing)
+        }
+        let spacing: CGFloat = count >= 7 ? 2 : 3
+        let maxButtonWidth = floor((available - CGFloat(max(0, count - 1)) * spacing) / CGFloat(count))
+        return (max(18, min(preferredWidth, maxButtonWidth)), spacing)
+    }
+
     var body: some View {
+        let tabCount = vm.visibleTabs.count
+        let layout = Self.tabLayout(count: tabCount, expandedWidth: vm.expandedSize.width, notchWidth: vm.notchSize.width)
+
         VStack(spacing: 8) {
             HStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    if vm.visibleTabs.count > 1 {
+                HStack(spacing: layout.spacing) {
+                    if tabCount > 1 {
                         ForEach(vm.visibleTabs, id: \.self) { tab in
-                            TabButton(tab: tab)
+                            TabButton(tab: tab, width: layout.width)
                         }
                     }
                 }
@@ -224,6 +259,7 @@ struct ExpandedView: View {
                     case .shelf: ShelfView()
                     case .clipboard: ClipboardView()
                     case .reminders: RemindersView()
+                    case .downloader: DownloaderView()
                     case .mirror: MirrorView()
                     }
                 }
@@ -240,6 +276,7 @@ struct ExpandedView: View {
 
 struct TabButton: View {
     let tab: NotchViewModel.Tab
+    var width: CGFloat = 28
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var settings: AppSettings
     @State private var hover = false
@@ -251,9 +288,9 @@ struct TabButton: View {
             select()
         } label: {
             Image(systemName: tab.icon)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: width < 24 ? 10 : 11, weight: .semibold))
                 .foregroundStyle(selected ? Color.black : Color.white.opacity(0.8))
-                .frame(width: 28, height: 22)
+                .frame(width: width, height: 22)
                 .background(Capsule().fill(selected ? Color.white : Color.white.opacity(hover ? 0.22 : 0.1)))
                 .contentShape(Capsule())
         }
@@ -262,7 +299,9 @@ struct TabButton: View {
             hover = inside
             hoverTask?.cancel()
             // Ganti tab cukup di-hover. Ada jeda dikit biar nggak ke-ganti waktu kursor cuma lewat.
-            guard inside, settings.hoverSwitchTabs, vm.tab != tab else { return }
+            // Jangan pindah tab lewat hover kalau modal konfirmasi playlist lagi kebuka.
+            guard inside, settings.hoverSwitchTabs, vm.tab != tab,
+                  !(vm.tab == .downloader && vm.downloader.isConfirming) else { return }
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(settings.tabHoverDelay * 1_000_000_000))
                 guard !Task.isCancelled, hover else { return }

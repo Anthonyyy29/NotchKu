@@ -22,6 +22,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 | ⌨️ Shortcut | ⇧⌘V (bisa diganti/dimatiin) buka tab Clipboard + langsung bisa ngetik cari |
 | 📌 Pin & cari | Pin item clipboard (nggak kehapus, disimpen ke disk), cari di riwayat, Enter = copy hasil pertama |
 | ⬇️ Download | File baru di ~/Downloads → live activity + otomatis masuk Shelf |
+| 📥 Media Downloader | Tab Download: paste link Spotify (Embed → YouTube Music + tag/cover MP3), YouTube (MP4/MP3 + playlist), dan Instagram (Reels/video `yt-dlp`, foto/carousel `gallery-dl`). Modal konfirmasi playlist, live activity progres, hasil ke `~/Downloads` + Shelf |
 | ⚡ Aksi cepat | Klik kanan file Shelf: copy path, ZIP, ubah gambar ke JPG/PNG |
 | 🧹 Auto-clear | File di Shelf hilang sendiri setelah 1–24 jam (opsional) |
 | 🎚️ Musik | Klik/geser progress bar buat lompat, slider volume Spotify/Music, klik cover/judul = buka lagu di Spotify/Music |
@@ -172,6 +173,9 @@ NotchKu/
     ├── Camera.swift           # CameraManager: olah frame, foto, video, GIF
     ├── MirrorView.swift       # tab Mirror: kaca, toolbar, tombol jepret
     ├── Lyrics.swift           # LyricsManager (LRCLIB + parse LRC), LyricsTicker
+    ├── DownloaderCore.swift   # parser URL (Spotify/YT/IG), Spotify Embed, CLI args, file placer
+    ├── Downloader.swift       # DownloaderManager: antrean, modal playlist, fallback IG, dedup watcher
+    ├── DownloaderView.swift   # tab Download + modal konfirmasi playlist
     └── Views.swift            # semua tampilan SwiftUI di dalam notch
 ```
 

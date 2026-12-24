@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // MARK: - Model pengaturan (disimpen di UserDefaults)
 
@@ -45,7 +46,7 @@ final class AppSettings: ObservableObject {
     }
 
     enum DefaultTab: String, CaseIterable, Identifiable {
-        case last, home, shelf, clipboard, reminders, mirror
+        case last, home, shelf, clipboard, reminders, downloader, mirror
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -54,6 +55,7 @@ final class AppSettings: ObservableObject {
             case .shelf: return "Shelf"
             case .clipboard: return "Clipboard"
             case .reminders: return "Reminder"
+            case .downloader: return "Download"
             case .mirror: return "Mirror"
             }
         }
@@ -78,6 +80,9 @@ final class AppSettings: ObservableObject {
     @Published var showCalendar: Bool { didSet { d.set(showCalendar, forKey: "showCalendar") } }
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
+    @Published var showDownloader: Bool { didSet { d.set(showDownloader, forKey: "showDownloader") } }
+    @Published var downloaderDefaultYouTubeFormat: String { didSet { d.set(downloaderDefaultYouTubeFormat, forKey: "downloaderDefaultYouTubeFormat") } }
+    @Published var downloaderCookiesPath: String { didSet { d.set(downloaderCookiesPath, forKey: "downloaderCookiesPath") } }
     @Published var showClipboard: Bool { didSet { d.set(showClipboard, forKey: "showClipboard") } }
     /// Reminder digabung sama acara kalender di Home
     @Published var showReminders: Bool { didSet { d.set(showReminders, forKey: "showReminders") } }
@@ -127,6 +132,10 @@ final class AppSettings: ObservableObject {
         showCalendar = bool("showCalendar", true)
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
+        showDownloader = bool("showDownloader", true)
+        let savedYTFormat = string("downloaderDefaultYouTubeFormat")
+        downloaderDefaultYouTubeFormat = savedYTFormat == "audio" ? "audio" : "video"
+        downloaderCookiesPath = string("downloaderCookiesPath")
         showClipboard = bool("showClipboard", true)
         showReminders = bool("showReminders", true)
         showRemindersTab = bool("showRemindersTab", false)
@@ -160,6 +169,9 @@ final class AppSettings: ObservableObject {
         showCalendar = true
         showShelf = true
         showMirror = true
+        showDownloader = true
+        downloaderDefaultYouTubeFormat = "video"
+        downloaderCookiesPath = ""
         showClipboard = true
         showReminders = true
         showRemindersTab = false
@@ -242,6 +254,7 @@ struct SettingsView: View {
                 Toggle("Tab Reminder sendiri", isOn: $s.showRemindersTab)
                 Toggle("File Shelf", isOn: $s.showShelf)
                 Toggle("Riwayat Clipboard", isOn: $s.showClipboard)
+                Toggle("Media Downloader", isOn: $s.showDownloader)
                 Toggle("Mirror (kamera)", isOn: $s.showMirror)
             }
 
@@ -344,6 +357,39 @@ struct SettingsView: View {
             }
             .disabled(!s.showNowPlaying)
 
+            Section {
+                Picker("Format default YouTube", selection: $s.downloaderDefaultYouTubeFormat) {
+                    Text("Video (MP4)").tag("video")
+                    Text("Audio (MP3)").tag("audio")
+                }
+                LabeledContent("Cookies Instagram (opsional)") {
+                    HStack(spacing: 8) {
+                        Text(s.downloaderCookiesPath.isEmpty
+                             ? "Tidak dipakai"
+                             : URL(fileURLWithPath: s.downloaderCookiesPath).lastPathComponent)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Pilih…") { pickCookiesFile() }
+                        if !s.downloaderCookiesPath.isEmpty {
+                            Button("Hapus") { s.downloaderCookiesPath = "" }
+                        }
+                    }
+                }
+            } header: {
+                Text("Media Downloader")
+            } footer: {
+                let t = ToolLocator.resolve()
+                let status = [
+                    "yt-dlp \(t.ytDlp != nil ? "✓" : "✕")",
+                    "gallery-dl \(t.galleryDl != nil ? "✓" : "✕")",
+                    "ffmpeg \(t.ffmpeg != nil ? "✓" : "✕")",
+                ].joined(separator: " · ")
+                Text("File cookies.txt cuma perlu kalau mau unduh postingan Instagram yang wajib login (ekspor dari browser). Tool terdeteksi: \(status).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .disabled(!s.showDownloader)
+
             Section("Mirror") {
                 Toggle("Balik gambar kayak cermin", isOn: $s.mirrorFlip)
                     .disabled(!s.showMirror)
@@ -361,6 +407,18 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 500, height: 720)
+    }
+
+    private func pickCookiesFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText]
+        panel.message = "Pilih file cookies.txt yang diekspor dari browser"
+        if panel.runModal() == .OK, let url = panel.url {
+            s.downloaderCookiesPath = url.path
+        }
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
