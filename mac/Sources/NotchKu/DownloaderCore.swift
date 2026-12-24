@@ -501,6 +501,8 @@ enum CLIArgBuilder {
             "--newline",
             "--no-colors",
             "--progress-template", "download:notchku:%(progress._percent_str)s",
+            // DASH IG sering cuma VP9 (tak bisa diputar QuickTime); "b" = file progresif H.264
+            "-f", "bv*[vcodec^=avc1]+ba/b/bv*+ba/bv*",
             "--merge-output-format", "mp4",
             "-o", outputTemplate,
         ]

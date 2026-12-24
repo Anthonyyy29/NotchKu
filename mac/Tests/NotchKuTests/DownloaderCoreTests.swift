@@ -184,6 +184,16 @@ struct DownloaderCoreTests {
         #expect(audioArgs.contains("mp3"))
         #expect(!audioArgs.contains("--cookies"))
 
+        // Instagram: H.264 dulu; default yt-dlp memilih VP9 yang tak bisa diputar QuickTime
+        let igArgs = CLIArgBuilder.ytDlpInstagram(
+            url: url,
+            outputTemplate: "/tmp/%(id)s.%(ext)s",
+            ffmpegDir: nil,
+            cookiesPath: nil
+        )
+        let formatIdx = igArgs.firstIndex(of: "-f")
+        #expect(formatIdx.map { igArgs[$0 + 1] } == "bv*[vcodec^=avc1]+ba/b/bv*+ba/bv*")
+
         #expect(CLIArgBuilder.parseProgress(line: "notchku:42.5%") == 0.425)
         #expect(CLIArgBuilder.parseProgress(line: "[download]  62.3% of 10.5MiB at 2.0MiB/s") == 0.623)
         #expect(CLIArgBuilder.parseProgress(line: "random log line") == nil)
