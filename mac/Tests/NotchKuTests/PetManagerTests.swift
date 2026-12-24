@@ -129,7 +129,7 @@ struct PetManagerTests {
     // MARK: Bola
 
     func throwBall(_ m: PetManager) {
-        m.grabBall(at: CGPoint(x: 720, y: 800)); m.drag(to: desk); m.drop(at: desk, inNotch: false)
+        m.grabToy(.ball, at: CGPoint(x: 720, y: 800)); m.drag(to: desk); m.drop(at: desk, inNotch: false)
     }
 
     @Test func ballLuresCatOut() {
@@ -140,19 +140,19 @@ struct PetManagerTests {
 
     @Test func ballInNotchBringsCatHome() {
         let m = manager(); throwBall(m); frames(m, 1)
-        m.grabBall(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
-        #expect(m.motion?.ball == nil && m.motion?.goal == .home)
+        m.grabToy(.ball, at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
+        #expect(m.motion?.toy == nil && m.motion?.goal == .home)
         frames(m, 10); #expect(!m.isOut)
     }
 
     @Test func cagedCatIgnoresBall() {
         let m = manager(); m.setCaged(true); throwBall(m); frames(m, 5)
-        #expect(m.motion?.ball != nil && m.motion?.ball?.hits == 0 && !m.isOut)
+        #expect(m.motion?.toy != nil && m.motion?.toy?.hits == 0 && !m.isOut)
     }
 
     @Test func frozenBallCannotBeTaken() {
-        let m = manager(); m.setFrozen(true); m.grabBall(at: desk)
-        #expect(m.motion?.ball == nil && !m.isDragging)
+        let m = manager(); m.setFrozen(true); m.grabToy(.ball, at: desk)
+        #expect(m.motion?.toy == nil && !m.isDragging)
     }
 
     // MARK: Elus
@@ -207,8 +207,8 @@ struct PetManagerTests {
 
     @Test func ballGrabbedOnTheWayHomeIsKept() {
         let m = manager(); m.goOut(); frames(m, 3); m.callHome()
-        m.grabBall(at: desk); frames(m, 10)
-        #expect(m.isDragging && m.motion?.ball != nil)
+        m.grabToy(.ball, at: desk); frames(m, 10)
+        #expect(m.isDragging && m.motion?.toy != nil)
     }
 
     // MARK: Bola nggak ikut hilang waktu kucingnya pulang
@@ -220,7 +220,7 @@ struct PetManagerTests {
         case "dikurung": m.setCaged(true)
         default: m.grabCat(at: desk); m.drop(at: CGPoint(x: 720, y: 880), inNotch: true)
         }
-        #expect(!m.isOut && m.motion?.ball != nil && m.motion?.ball?.held == false)
+        #expect(!m.isOut && m.motion?.toy != nil && m.motion?.toy?.held == false)
         m.setCaged(false); m.goOut()
         #expect(abs((m.motion?.pos.x ?? 0) - 720) < 1) // keluarnya tetap dari pintu
     }
@@ -231,9 +231,9 @@ struct PetManagerTests {
     }
 
     @Test func ballCanBeFetchedFromTheRoom() {
-        let m = manager(); throwBall(m); m.fetchBall()
-        #expect(m.motion?.ball == nil && m.isOut)
-        m.setCaged(true); throwBall(m); m.fetchBall()
+        let m = manager(); throwBall(m); m.fetchToy()
+        #expect(m.motion?.toy == nil && m.isOut)
+        m.setCaged(true); throwBall(m); m.fetchToy()
         #expect(m.motion == nil)
     }
 }

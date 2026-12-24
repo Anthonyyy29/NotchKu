@@ -44,7 +44,7 @@ final class PetManager: ObservableObject {
     private var musicOn = false
     private var lastTick: Date?
     private var wasAway = false
-    private enum Held { case cat, ball }
+    private enum Held { case cat, toy }
     private var held: Held?
     private var samples: [(t: TimeInterval, p: CGPoint)] = []
     private var cachedSprites: PetSprites?
@@ -81,7 +81,7 @@ final class PetManager: ObservableObject {
         guard on else {
             if isEnabled {
                 advance()
-                enterHome(keepBall: false)
+                enterHome(keepToy: false)
                 save()
             }
             isEnabled = false
@@ -197,7 +197,7 @@ final class PetManager: ObservableObject {
             return
         }
         if e == .petted {
-            if motion?.isPetting == true { motion?.afterPetting(r.pose(lying: lying)) }
+            if motion?.isPetting == true { motion?.afterPetting(r) }
             return
         }
         switch r {
@@ -221,7 +221,7 @@ final class PetManager: ObservableObject {
         guard isEnabled, (state?.life == .frozen) != on else { return }
         advance()
         interrupt()
-        if on { enterHome(keepBall: false) }
+        if on { enterHome(keepToy: false) }
         state?.setFrozen(on, at: clock())
         if on { save() } else { react(.thawed) }
     }
@@ -261,14 +261,14 @@ final class PetManager: ObservableObject {
         }
     }
 
-    /// Bolanya tetap di layar, kecuali memang nggak bisa dimainin lagi (beku, mati, fitur dimatiin)
-    private func enterHome(keepBall: Bool = true) {
-        let ball = keepBall ? motion?.ball : nil
+    /// Mainannya tetap di layar, kecuali memang nggak bisa dimainin lagi (beku, mati, fitur dimatiin)
+    private func enterHome(keepToy: Bool = true) {
+        let toy = keepToy ? motion?.toy : nil
         motion = nil
-        if let ball {
+        if let toy {
             ensureMotion() // mulai lagi dari pintu
-            motion?.ball = ball
-            motion?.ball?.held = false
+            motion?.toy = toy
+            if toy.held { motion?.dropToy(velocity: .zero) }
         }
         isOut = false
         isPeeking = false
@@ -279,10 +279,10 @@ final class PetManager: ObservableObject {
 
     private func interrupt() { mind.cancel() }
 
-    /// Bola di layar diambil lagi dari kamar
-    func fetchBall() {
+    /// Mainan di layar diambil lagi dari kamar
+    func fetchToy() {
         objectWillChange.send()
-        if isOut { motion?.ball = nil } else { motion = nil }
+        if isOut { motion?.toy = nil } else { motion = nil }
     }
 
     // MARK: Seret
@@ -300,12 +300,12 @@ final class PetManager: ObservableObject {
         drag(to: p)
     }
 
-    func grabBall(at p: CGPoint) {
+    func grabToy(_ kind: PetToy.Kind, at p: CGPoint) {
         guard isEnabled, let s = state, s.life == .alive, s.hunger != .dying else { return }
         ensureMotion()
         if motion?.goal == .home { motion?.goal = .roam }
-        motion?.ball = PetBall(pos: p, held: true)
-        held = .ball
+        if motion?.toy?.kind == kind { motion?.toy?.grab() } else { motion?.toy = PetToy(kind, at: p, held: true) }
+        held = .toy
         isDragging = true
         samples = []
         drag(to: p)
@@ -314,8 +314,8 @@ final class PetManager: ObservableObject {
     func drag(to p: CGPoint) {
         switch held {
         case .cat: motion?.carry(to: CGPoint(x: p.x, y: p.y - 80)) // dipegang di tengkuk
-        case .ball:
-            motion?.ball?.pos = p
+        case .toy:
+            motion?.toy?.carry(to: p)
             samples = Array((samples + [(clock().timeIntervalSinceReferenceDate, p)]).suffix(5))
         case nil: break
         }
@@ -332,15 +332,14 @@ final class PetManager: ObservableObject {
                 motion?.dragged = false
                 motion?.play(.sit, seconds: 2)
             }
-        case .ball:
+        case .toy:
             if inNotch {
-                motion?.ball = nil
+                motion?.toy = nil
                 if isOut { callHome() } else { motion = nil }
             } else {
                 // jarinya berhenti dulu sebelum dilepas → ditaruh, bukan dilempar
                 samples.append((clock().timeIntervalSinceReferenceDate, p))
-                motion?.ball?.held = false
-                motion?.ball?.vel = PetBall.throwVelocity(samples)
+                motion?.dropToy(velocity: PetToy.throwVelocity(samples))
                 goOut()
             }
         case nil: break
@@ -354,7 +353,7 @@ final class PetManager: ObservableObject {
         state?.advance(to: clock(), resting: !isOut || asleep, music: musicOn)
         if state?.life == .dead {
             interrupt()
-            enterHome(keepBall: false)
+            enterHome(keepToy: false)
         }
     }
 
@@ -389,18 +388,20 @@ final class PetManager: ObservableObject {
             return
         }
         guard isOut else {
-            motion?.rollBall(dt)
+            motion?.moveToy(dt, chased: false)
             return
         }
         if s.needs.energy < 20 { sleepy = true } else if s.needs.energy >= 60 { sleepy = false }
         var input = input
         input.sleepy = sleepy
+        input.tired = sleepy || s.needs.energy < 40
         input.limp = s.hunger == .weak || s.hunger == .dying
 
         for event in motion?.step(dt, input: input) ?? [] {
             switch event {
             case .petted: petted(lying: motion?.pose.isLying ?? false)
             case .swat: _ = state?.care(.swat, at: clock())
+            case .teased: _ = state?.care(.amuse, at: clock())
             case .ignored: nextApproach = clock() + 10 * 60
             case .arrivedHome: enterHome()
             }
@@ -418,7 +419,7 @@ extension PetReaction {
         case .sleep: return .sleep
         case .sulk: return .sulk
         case .dance: return .music
-        case .sit, .approach, .walkAway, .run: return .sit
+        case .sit, .approach, .follow, .walkAway, .run: return .sit
         }
     }
 }

@@ -28,7 +28,7 @@ final class PetWindow {
     private let notchFrame: () -> CGRect
     private let music: () -> Bool
     private lazy var catPanel = PetPanel(size: Self.catSize) { [weak self] in self?.pet.grabCat(at: NSEvent.mouseLocation) }
-    private lazy var ballPanel = PetPanel(size: Self.ballSize) { [weak self] in self?.pet.grabBall(at: NSEvent.mouseLocation) }
+    private lazy var ballPanel = PetPanel(size: Self.ballSize) { [weak self] in self?.pet.grabToy(.ball, at: NSEvent.mouseLocation) }
 
     private var timer: Timer?
     private var currentRate = 0.0
@@ -79,7 +79,7 @@ final class PetWindow {
         return bytes[y * image.bytesPerRow + x * 4 + 3] > 60
     }
 
-    private var ballOut: Bool { pet.motion?.ball != nil }
+    private var ballOut: Bool { pet.motion?.toy != nil }
 
     private func refresh() {
         let on = pet.isEnabled && pet.state != nil
@@ -105,7 +105,7 @@ final class PetWindow {
         var asleep = false
         if let m = pet.motion {
             let mouse = NSEvent.mouseLocation
-            let ballMoves = m.ball.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 || (pet.isOut && $0.hits < 6) } ?? false
+            let ballMoves = m.toy.map { $0.held || hypot($0.vel.dx, $0.vel.dy) > 2 || (pet.isOut && !$0.done) } ?? false
             busy = busy || ballMoves || (pet.isOut && ([.walk, .run, .pounce].contains(m.pose) || m.isPetting
                 || hypot(mouse.x - m.pos.x, mouse.y - m.pos.y - 50) < 150))
             asleep = m.pose == .sleep || !pet.isOut
@@ -178,7 +178,7 @@ final class PetWindow {
             drawn = nil
         }
 
-        if let ball = pet.motion?.ball {
+        if let ball = pet.motion?.toy {
             ballPanel.showBall(angle: ball.angle)
             ballPanel.move(to: CGPoint(x: ball.pos.x - Self.ballSize / 2, y: ball.pos.y - Self.ballSize / 2))
             ballPanel.setGrabbable(hypot(mouse.x - ball.pos.x, mouse.y - ball.pos.y) <= Self.ballSize / 2)

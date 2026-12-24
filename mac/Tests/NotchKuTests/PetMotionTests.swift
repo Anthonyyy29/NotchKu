@@ -81,7 +81,7 @@ struct PetMotionTests {
     // MARK: Bola
 
     @Test func chasesSwatsSixTimesThenRolls() {
-        var m = cat(); m.ball = PetBall(pos: CGPoint(x: 1100, y: 300))
+        var m = cat(); m.toy = PetToy(.ball, at: CGPoint(x: 1100, y: 300))
         var before: [PetPose] = []
         var events: [PetMotionEvent] = []
         for _ in 0..<(60 * 30) {
@@ -97,7 +97,7 @@ struct PetMotionTests {
     }
 
     @Test func heldBallIsFollowedNotSwatted() {
-        var m = cat(); m.ball = PetBall(pos: CGPoint(x: 1100, y: 300), held: true)
+        var m = cat(); m.toy = PetToy(.ball, at: CGPoint(x: 1100, y: 300), held: true)
         let events = run(&m, 5)
         #expect(events.isEmpty && m.pose == .sit)
         #expect(hypot(m.pos.x - 1100, m.pos.y - 300) < 80)
@@ -105,20 +105,20 @@ struct PetMotionTests {
 
     @Test func ballStaysInsideAndSlows() {
         var m = cat(); m.play(.sit, seconds: 60); m.turnAway(seconds: 60)
-        m.ball = PetBall(pos: CGPoint(x: 1300, y: 800), vel: CGVector(dx: 640, dy: 630))
+        m.toy = PetToy(.ball, at: CGPoint(x: 1300, y: 800)); m.toy?.vel = CGVector(dx: 640, dy: 630)
         run(&m, 6) { m, _ in
-            #expect(Self.screen.contains(m.ball!.pos))
+            #expect(Self.screen.contains(m.toy!.pos))
             return nil
         }
-        #expect(hypot(m.ball!.vel.dx, m.ball!.vel.dy) < 5)
+        #expect(hypot(m.toy!.vel.dx, m.toy!.vel.dy) < 5)
     }
 
     @Test func throwVelocityIsFiniteAndCapped() {
         let p = CGPoint(x: 0, y: 0), q = CGPoint(x: 500, y: 500)
-        #expect(PetBall.throwVelocity([]) == .zero)
-        #expect(PetBall.throwVelocity([(1, p)]) == .zero)
-        #expect(PetBall.throwVelocity([(1, p), (1.1, p)]) == .zero)
-        let v = PetBall.throwVelocity([(1, p), (1, q)])
+        #expect(PetToy.throwVelocity([]) == .zero)
+        #expect(PetToy.throwVelocity([(1, p)]) == .zero)
+        #expect(PetToy.throwVelocity([(1, p), (1.1, p)]) == .zero)
+        let v = PetToy.throwVelocity([(1, p), (1, q)])
         #expect(v.dx.isFinite && v.dx > 0 && hypot(v.dx, v.dy) <= 900.01)
     }
 
@@ -161,10 +161,10 @@ struct PetMotionTests {
     }
 
     @Test func shrinkingScreenPullsCatAndBallInside() {
-        var m = cat(1400, 700); m.ball = PetBall(pos: CGPoint(x: 1430, y: 880))
+        var m = cat(1400, 700); m.toy = PetToy(.ball, at: CGPoint(x: 1430, y: 880))
         let small = CGRect(x: 0, y: 0, width: 800, height: 600)
         m.setBounds(small, door: CGPoint(x: 400, y: 600))
-        #expect(small.contains(m.pos) && small.contains(m.ball!.pos))
+        #expect(small.contains(m.pos) && small.contains(m.toy!.pos))
     }
 
     @Test(arguments: [PetPose.roll, .purrlie]) func weakCatGoesLimpAgainAfterPetting(_ after: PetPose) {

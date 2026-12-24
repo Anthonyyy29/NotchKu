@@ -24,11 +24,12 @@ enum PetEvent: String {
 }
 
 enum PetReaction: String {
-    case approach, walkAway, sit, lick, roll, stretch, yawn, sleep, sulk, dance, run
+    case approach, follow, walkAway, sit, lick, roll, stretch, yawn, sleep, sulk, dance, run
 
     var meaning: String {
         switch self {
         case .approach: return "walks to the owner's cursor"
+        case .follow: return "follows the owner's cursor around"
         case .walkAway: return "walks away"
         case .sit: return "sits calmly nearby"
         case .lick: return "grooms himself"

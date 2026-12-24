@@ -357,13 +357,13 @@ private struct PetRoom: View {
             Canvas { ctx, _ in
                 ctx.scaleBy(x: l.scale, y: l.scale)
                 PetRoomPainter(ctx: ctx, layout: l, state: state, scene: scene, isOut: pet.isOut,
-                               ballOut: pet.motion?.ball != nil, sprites: sprites).paint()
+                               ballOut: pet.motion?.toy != nil, sprites: sprites).paint()
             }
             .accessibilityHidden(true)
             spot("Suruh tidur", l.bed, 46, 24) { scene.serve(l.bed, .sleep, seconds: 9, pet: pet) }
             spot("Beri makan", l.bowl, 26, 24) { scene.serve(l.bowl, .eat, seconds: 4.5, pet: pet) { pet.feed() } }
-            spot(pet.motion?.ball != nil ? "Ambil bolanya" : "Main, atau seret bolanya keluar", l.ball, 18, 18) {
-                guard pet.motion?.ball == nil else { return pet.fetchBall() }
+            spot(pet.motion?.toy != nil ? "Ambil bolanya" : "Main, atau seret bolanya keluar", l.ball, 18, 18) {
+                guard pet.motion?.toy == nil else { return pet.fetchToy() }
                 guard state.look != .dying else { return }
                 scene.serve(l.ball + 24, .ball, seconds: 4.5, pet: pet) { pet.play() }
             }
@@ -390,8 +390,8 @@ private struct PetRoom: View {
             // PetWindow yang ngikutin kursor & ngelepas; di sini cuma megangnya
             guard !pet.isDragging, NSEvent.pressedMouseButtons & 1 != 0 else { return }
             let p = grid(g.startLocation)
-            if pet.motion?.ball == nil, abs(p.x - CGFloat(l.ball)) < 9, p.y > CGFloat(l.base - 14) {
-                pet.grabBall(at: NSEvent.mouseLocation)
+            if pet.motion?.toy == nil, abs(p.x - CGFloat(l.ball)) < 9, p.y > CGFloat(l.base - 14) {
+                pet.grabToy(.ball, at: NSEvent.mouseLocation)
             } else if !pet.isOut, scene.hits(p) {
                 pet.grabCat(at: NSEvent.mouseLocation)
             }
