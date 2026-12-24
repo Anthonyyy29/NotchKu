@@ -73,6 +73,8 @@ waktu ke waktu. Notch adalah rumahnya.
 └────────────────────────────────────────────────────────────────┘
 ```
 - Kondisi dan tombol ada di satu baris tipis di atas kamar.
+- Selama energinya belum penuh dia tidur di kasur, juga begitu notch dibuka. Bangun kalau dirawat, disuruh keluar, atau
+  energinya penuh. Yang dikurung tetap menunggu di pintu, yang lesu tetap rebahan.
 - Perabot adalah tombolnya: mangkuk = makan, bola = main (tekan) atau diseret keluar, bak = mandi, kasur = tidur,
   pintu = keluar atau pulang. Nama tindakannya muncul saat di-hover dan terbaca VoiceOver.
 - Kucing berjalan ke perabot dulu, baru melakukan tindakannya. Bisa dielus dan diseret keluar dari kamar.

@@ -98,4 +98,36 @@ struct PetRoomTests {
         let s = scene(); s.play(.roll, seconds: 2); run(s, 4, c)
         #expect(s.pose == .limp)
     }
+
+    // MARK: Istirahat kelihatan sebagai tidur
+
+    func opened(_ c: PetState) -> PetRoomScene {
+        PetRoomScene(layout: PetRoomLayout(size: CGSize(width: 656, height: 132)), state: c, random: { 0.5 })
+    }
+
+    @Test func tiredCatIsAlreadyAsleepInBed() {
+        let s = opened(cat())
+        #expect(s.pose == .sleep && s.x == CGFloat(s.layout.bed))
+        run(s, 120, cat()); #expect(s.pose == .sleep && s.x == CGFloat(s.layout.bed))
+    }
+
+    @Test func wakesWhenEnergyIsFull() {
+        var c = cat(); let s = opened(c)
+        c.needs.energy = 100; run(s, 31, c); #expect(s.pose != .sleep)
+        #expect(opened(c).pose == .sit)
+    }
+
+    @Test func goesBackToBedAfterCare() {
+        let s = opened(cat()), m = manager()
+        s.serve(s.layout.bowl, .eat, seconds: 4, pet: m) {}
+        run(s, 5, cat()); #expect(s.pose == .eat)
+        run(s, 15, cat()); #expect(s.pose == .sleep && s.x == CGFloat(s.layout.bed))
+    }
+
+    @Test func stuckOrCagedCatDoesNotStartInBed() {
+        for change in [{ (s: inout PetState) in s.life = .dead }, { $0.life = .frozen }, { $0.needs.full = 0 }, { $0.setCaged(true) }] {
+            var c = cat(); change(&c)
+            #expect(opened(c).pose == .sit)
+        }
+    }
 }

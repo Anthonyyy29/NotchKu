@@ -42,10 +42,19 @@ final class PetRoomScene: ObservableObject {
     private var goal: (x: CGFloat, pose: PetPose, seconds: TimeInterval, action: () -> Void)?
     private var strokes = StrokeDetector()
 
-    init(layout: PetRoomLayout, random: @escaping () -> Double = { .random(in: 0..<1) }) {
+    init(layout: PetRoomLayout, state: PetState? = nil, random: @escaping () -> Double = { .random(in: 0..<1) }) {
         self.layout = layout
         self.random = random
         x = CGFloat(layout.width) * 0.45
+        if let state, Self.naps(state) { // notch baru dibuka → dari tadi dia udah tidur
+            x = CGFloat(layout.bed)
+            play(.sleep, seconds: 30)
+        }
+    }
+
+    /// Di rumah energinya selalu naik → selama belum penuh, dia kelihatan tidur
+    private static func naps(_ s: PetState) -> Bool {
+        ![.dead, .frozen, .dying].contains(s.look) && !s.caged && s.hunger != .weak && s.needs.energy < 100
     }
 
     func resize(_ l: PetRoomLayout) {
@@ -153,8 +162,9 @@ final class PetRoomScene: ObservableObject {
             play(.limp, seconds: 5)
         } else if pose == .purrlie || pose == .purrlieLeft {
             play(.sleep, seconds: 5)
-        } else if s.needs.energy < 20 {
-            go(to: layout.bed, then: .sleep, seconds: 30)
+        } else if Self.naps(s) {
+            if x == CGFloat(layout.bed) { play(.sleep, seconds: 30) }
+            else { go(to: layout.bed, then: .sleep, seconds: 30) }
         } else if s.look == .dirty {
             play(pose == .scratch ? .sit : .scratch, seconds: 3)
         } else {
@@ -336,7 +346,7 @@ private struct PetRoom: View {
         self.state = state
         self.sprites = sprites
         self.layout = layout
-        _scene = StateObject(wrappedValue: PetRoomScene(layout: layout))
+        _scene = StateObject(wrappedValue: PetRoomScene(layout: layout, state: state))
     }
 
     private var stuck: Bool { [.dead, .frozen, .dying].contains(state.look) }
