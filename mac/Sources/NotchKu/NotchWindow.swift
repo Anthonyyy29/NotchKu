@@ -98,6 +98,7 @@ final class NotchController {
             .environmentObject(vm.camera)
             .environmentObject(vm.clipboard)
             .environmentObject(vm.downloader)
+            .environmentObject(vm.vault)
 
         let host = FirstMouseHostingView(rootView: AnyView(root))
         host.sizingOptions = []
@@ -250,7 +251,7 @@ final class NotchController {
             vm.setExpanded(true) // kursor balik lagi pas lagi nutup → batalin
         } else if !vm.isExpanded && inside && insideTicks >= openTicks {
             vm.setExpanded(true)
-        } else if vm.isExpanded && !inside && outsideTicks >= closeTicks && !mouseDown && !vm.shouldHoldOpenForDownloader {
+        } else if vm.isExpanded && !inside && outsideTicks >= closeTicks && !mouseDown && !vm.vault.isAuthenticating && !vm.shouldHoldOpenForDownloader {
             vm.setExpanded(false)
         }
     }

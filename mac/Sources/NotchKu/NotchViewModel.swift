@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable {
-        case home, shelf, clipboard, reminders, downloader, mirror
+        case home, shelf, clipboard, reminders, downloader, mirror, vault
 
         var icon: String {
             switch self {
@@ -14,6 +14,7 @@ final class NotchViewModel: ObservableObject {
             case .reminders: return "checklist"
             case .downloader: return "arrow.down.circle.fill"
             case .mirror: return "camera.fill"
+            case .vault: return "lock.fill"
             }
         }
 
@@ -25,6 +26,7 @@ final class NotchViewModel: ObservableObject {
             case .reminders: return "Reminder"
             case .downloader: return "Download"
             case .mirror: return "Mirror"
+            case .vault: return "Vault"
             }
         }
     }
@@ -70,6 +72,7 @@ final class NotchViewModel: ObservableObject {
     let screenshots: ScreenshotWatcher
     let downloads: DownloadsWatcher
     let downloader: DownloaderManager
+    let vault = VaultStore()
 
     var openSettings: (() -> Void)?
 
@@ -155,6 +158,16 @@ final class NotchViewModel: ObservableObject {
 
         Publishers.CombineLatest(settings.$showReminders, settings.$showRemindersTab)
             .sink { [weak self] inHome, tab in if inHome || tab { self?.reminders.activate() } }
+            .store(in: &cancellables)
+
+        // Notch nutup → Vault kekunci lagi
+        $isExpanded
+            .filter { !$0 }
+            .sink { [weak self] _ in self?.vault.lock() }
+            .store(in: &cancellables)
+
+        settings.$showVault
+            .sink { [weak self] on in on ? self?.vault.activate() : self?.vault.lock() }
             .store(in: &cancellables)
 
         settings.$showClipboard
@@ -246,6 +259,7 @@ final class NotchViewModel: ObservableObject {
         if settings.showRemindersTab { tabs.append(.reminders) }
         if settings.showDownloader { tabs.append(.downloader) }
         if settings.showMirror { tabs.append(.mirror) }
+        if settings.showVault { tabs.append(.vault) }
         return tabs
     }
 

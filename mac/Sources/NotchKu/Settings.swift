@@ -80,6 +80,7 @@ final class AppSettings: ObservableObject {
     @Published var showCalendar: Bool { didSet { d.set(showCalendar, forKey: "showCalendar") } }
     @Published var showShelf: Bool { didSet { d.set(showShelf, forKey: "showShelf") } }
     @Published var showMirror: Bool { didSet { d.set(showMirror, forKey: "showMirror") } }
+    @Published var showVault: Bool { didSet { d.set(showVault, forKey: "showVault") } }
     @Published var showDownloader: Bool { didSet { d.set(showDownloader, forKey: "showDownloader") } }
     @Published var downloaderDefaultYouTubeFormat: String { didSet { d.set(downloaderDefaultYouTubeFormat, forKey: "downloaderDefaultYouTubeFormat") } }
     @Published var downloaderCookiesPath: String { didSet { d.set(downloaderCookiesPath, forKey: "downloaderCookiesPath") } }
@@ -132,6 +133,7 @@ final class AppSettings: ObservableObject {
         showCalendar = bool("showCalendar", true)
         showShelf = bool("showShelf", true)
         showMirror = bool("showMirror", true)
+        showVault = bool("showVault", false)
         showDownloader = bool("showDownloader", true)
         let savedYTFormat = string("downloaderDefaultYouTubeFormat")
         downloaderDefaultYouTubeFormat = savedYTFormat == "audio" ? "audio" : "video"
@@ -169,6 +171,7 @@ final class AppSettings: ObservableObject {
         showCalendar = true
         showShelf = true
         showMirror = true
+        showVault = false
         showDownloader = true
         downloaderDefaultYouTubeFormat = "video"
         downloaderCookiesPath = ""
@@ -256,6 +259,9 @@ struct SettingsView: View {
                 Toggle("Riwayat Clipboard", isOn: $s.showClipboard)
                 Toggle("Media Downloader", isOn: $s.showDownloader)
                 Toggle("Mirror (kamera)", isOn: $s.showMirror)
+                Toggle("Vault", isOn: $s.showVault)
+                Text("Foto disembunyikan dan dikunci Touch ID di NotchKu, tapi file-nya tidak dienkripsi.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {

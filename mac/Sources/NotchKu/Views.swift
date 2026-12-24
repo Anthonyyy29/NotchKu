@@ -261,6 +261,7 @@ struct ExpandedView: View {
                     case .reminders: RemindersView()
                     case .downloader: DownloaderView()
                     case .mirror: MirrorView()
+                    case .vault: VaultView()
                     }
                 }
             }
