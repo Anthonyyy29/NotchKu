@@ -251,6 +251,14 @@ struct PetManagerTests {
         #expect(manager(adopted: false).state?.traits.clingy == 45)
     }
 
+    @Test func sliderMovesOneTraitInStepsOfFive() {
+        let m = manager { $0.lively = 20 }
+        m.setTrait(.clingy, to: 43); #expect(m.state?.traits == PetTraits(45, 20, 0, 0, 0, 0))
+        m.setTrait(.clingy, to: -100); #expect(m.state?.traits.clingy == -100)
+        for a in PetAxis.allCases { m.setTrait(a, to: 50); #expect(m.state?.traits[a] == 0.5) }
+        #expect(m.state?.traits == PetTraits(50, 50, 50, 50, 50, 50))
+    }
+
     @Test func oldCatComesBackWithTypicalTraits() throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try PetTraitsTests.old.write(to: file, atomically: true, encoding: .utf8)

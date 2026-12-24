@@ -28,6 +28,17 @@ enum PetAxis: CaseIterable {
         case .forgiving: return "Pemaaf"
         }
     }
+
+    var value: WritableKeyPath<PetTraits, Double> {
+        switch self {
+        case .clingy: return \.clingy
+        case .lively: return \.lively
+        case .greedy: return \.greedy
+        case .neat: return \.neat
+        case .cheeky: return \.cheeky
+        case .forgiving: return \.forgiving
+        }
+    }
 }
 
 /// Tiap sifat −100…100, 0 = kucing biasa
@@ -41,18 +52,7 @@ struct PetTraits: Codable, Equatable {
     }
 
     /// −1…1
-    subscript(_ a: PetAxis) -> Double {
-        let v: Double
-        switch a {
-        case .clingy: v = clingy
-        case .lively: v = lively
-        case .greedy: v = greedy
-        case .neat: v = neat
-        case .cheeky: v = cheeky
-        case .forgiving: v = forgiving
-        }
-        return min(1, max(-1, v / 100))
-    }
+    subscript(_ a: PetAxis) -> Double { min(1, max(-1, self[keyPath: a.value] / 100)) }
 
     // MARK: Per jam
 

@@ -161,6 +161,13 @@ final class PetManager: ObservableObject {
         save()
     }
 
+    /// Slider digeser: loncatnya per 5
+    func setTrait(_ a: PetAxis, to value: Double) {
+        guard var t = state?.traits else { return }
+        t[keyPath: a.value] = (value / 5).rounded() * 5
+        if t != state?.traits { setTraits(t) }
+    }
+
     /// Slider dilepas (nil = template dipilih, jadi sifatnya yang paling kuat) → dia langsung memperlihatkannya,
     /// kalau lagi bisa. Parameternya nggak diubah.
     func show(_ axis: PetAxis? = nil) {

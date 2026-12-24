@@ -774,6 +774,70 @@ struct PetSettingsSection: View {
         } footer: {
             Text(footer(hasModel)).font(.caption).foregroundStyle(.secondary)
         }
+        if s.showPet, let state = pet.state { character(state.traits, state.breed) }
+    }
+
+    // MARK: Karakter
+
+    private func character(_ t: PetTraits, _ breed: PetBreed) -> some View {
+        let chosen = PetTemplate.matching(t, breed)
+        return Section {
+            LabeledContent("Karakter", value: chosen?.label ?? "Atur sendiri")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(PetTemplate.allCases, id: \.self) { template($0, breed, on: $0 == chosen) }
+            }
+            ForEach(PetAxis.allCases, id: \.self) { a in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 10) {
+                        end(a.low, on: t[a] < 0).frame(width: 82, alignment: .leading)
+                        slider(a)
+                        end(a.high, on: t[a] > 0).frame(width: 56, alignment: .trailing)
+                    }
+                    Text(t.caption(a)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func template(_ t: PetTemplate, _ breed: PetBreed, on: Bool) -> some View {
+        Button {
+            pet.setTraits(t.traits(breed))
+            pet.show()
+        } label: {
+            Text(t.label)
+                .foregroundStyle(Color(nsColor: on ? .alternateSelectedControlTextColor : .labelColor))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color(nsColor: .selectedContentBackgroundColor) : .primary.opacity(0.08)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func end(_ name: String, on: Bool) -> some View {
+        Text(name).fontWeight(on ? .semibold : .regular).foregroundStyle(on ? .primary : .secondary)
+    }
+
+    private func plainSlider(_ a: PetAxis, _ value: Binding<Double>, _ name: String) -> some View {
+        Slider(value: value, in: -100...100, label: { Text(name) }, onEditingChanged: { if !$0 { pet.show(a) } })
+    }
+
+    private func slider(_ a: PetAxis) -> some View {
+        let value = Binding(get: { (pet.state?.traits[a] ?? 0) * 100 }, set: { pet.setTrait(a, to: $0) })
+        let name = "\(a.low) sampai \(a.high)"
+        return Group {
+            #if canImport(FoundationModels) // SDK macOS 26: warnanya mulai dari tengah
+            if #available(macOS 26, *) {
+                Slider(value: value, in: -100...100, neutralValue: 0, label: { Text(name) }, ticks: { SliderTick(0.0) },
+                       onEditingChanged: { if !$0 { pet.show(a) } })
+            } else { plainSlider(a, value, name) }
+            #else
+            plainSlider(a, value, name)
+            #endif
+        }
+        .labelsHidden()
+        .accessibilityValue(pet.state?.traits.caption(a) ?? "")
     }
 
     private func footer(_ hasModel: Bool) -> String {
