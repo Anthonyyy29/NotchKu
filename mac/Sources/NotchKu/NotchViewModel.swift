@@ -186,6 +186,10 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] on in self?.pet.usesModel = on }
             .store(in: &cancellables)
 
+        settings.$petHaptics
+            .sink { [weak self] on in self?.pet.haptics.isOn = on }
+            .store(in: &cancellables)
+
         settings.$showPet
             .sink { [weak self] on in self?.pet.setEnabled(on) }
             .store(in: &cancellables)

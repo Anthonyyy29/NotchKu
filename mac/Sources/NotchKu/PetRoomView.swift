@@ -157,6 +157,9 @@ final class PetRoomScene: ObservableObject {
         goal = errand
     }
 
+    /// Kursornya masih di badannya dan dia lagi menikmatinya
+    var isPetted: Bool { time < petUntil && cursor.map(hits) == true }
+
     func turnAway(seconds: TimeInterval) {
         petUntil = 0
         next = nil
@@ -499,6 +502,7 @@ private struct PetRoom: View {
                 return
             }
             if scene.hover(grid(p)), !pet.petted(lying: scene.pose.isLying) { scene.turnAway(seconds: state.traits.sulk) }
+            if scene.isPetted { pet.haptics.stroke(at: p) }
         }
         .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("kamar")).onChanged { g in
             // PetWindow yang ngikutin kursor & ngelepas; di sini cuma megangnya
@@ -767,6 +771,7 @@ struct PetSettingsSection: View {
             }
             if s.showPet {
                 Toggle("Jangan keluar sendiri", isOn: $s.petStaysHome)
+                Toggle("Getaran trackpad waktu dielus dan main", isOn: $s.petHaptics)
                 Toggle("Pakai model untuk emosi", isOn: $s.petUsesModel).disabled(!hasModel)
             }
         } header: {

@@ -22,6 +22,7 @@ final class PetManager: ObservableObject {
     private(set) var motion: PetMotion?
     var staysHome = false
     var usesModel = true
+    let haptics: PetHaptics
 
     private let file: URL
     private let clock: () -> Date
@@ -56,7 +57,8 @@ final class PetManager: ObservableObject {
             .appendingPathComponent("NotchKu/pet.json")
     }
 
-    init(file: URL = PetManager.defaultFile, clock: @escaping () -> Date = Date.init, mind: PetMind? = nil) {
+    init(file: URL = PetManager.defaultFile, clock: @escaping () -> Date = Date.init, mind: PetMind? = nil, haptics: PetHaptics? = nil) {
+        self.haptics = haptics ?? PetHaptics()
         self.file = file
         self.clock = clock
         givenMind = mind
@@ -346,6 +348,7 @@ final class PetManager: ObservableObject {
         motion?.goal = .roam // tadinya lagi pulang? batal
         held = .cat
         isDragging = true
+        haptics.tap()
         drag(to: p)
     }
 
@@ -356,6 +359,7 @@ final class PetManager: ObservableObject {
         if motion?.toy?.kind == kind { motion?.toy?.grab() } else { motion?.toy = PetToy(kind, at: p, held: true) }
         held = .toy
         isDragging = true
+        haptics.tap()
         samples = []
         if kind == .wand { goOut() } // dimainin sambil dipegang
         drag(to: p)
@@ -373,6 +377,7 @@ final class PetManager: ObservableObject {
 
     func drop(at p: CGPoint, inNotch: Bool) {
         defer { held = nil; isDragging = false }
+        if held != nil { haptics.tap() }
         switch held {
         case .cat:
             if inNotch {
@@ -454,12 +459,15 @@ final class PetManager: ObservableObject {
         for event in motion?.step(dt, input: input) ?? [] {
             switch event {
             case .petted: petted(lying: motion?.pose.isLying ?? false)
-            case .swat: _ = state?.care(.swat, at: clock())
+            case .swat:
+                _ = state?.care(.swat, at: clock())
+                if motion?.toy?.held == true { haptics.tap() }
             case .teased: _ = state?.care(.amuse, at: clock())
             case .ignored: nextApproach = clock() + s.traits.seekAgain
             case .arrivedHome: enterHome()
             }
         }
+        if let m = motion, m.isPetting, m.bodyRect.contains(input.cursor) { haptics.stroke(at: input.cursor) }
     }
 }
 

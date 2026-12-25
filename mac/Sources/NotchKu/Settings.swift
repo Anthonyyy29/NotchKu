@@ -84,6 +84,7 @@ final class AppSettings: ObservableObject {
     @Published var showPet: Bool { didSet { d.set(showPet, forKey: "showPet") } }
     @Published var petStaysHome: Bool { didSet { d.set(petStaysHome, forKey: "petStaysHome") } }
     @Published var petUsesModel: Bool { didSet { d.set(petUsesModel, forKey: "petUsesModel") } }
+    @Published var petHaptics: Bool { didSet { d.set(petHaptics, forKey: "petHaptics") } }
     @Published var showDownloader: Bool { didSet { d.set(showDownloader, forKey: "showDownloader") } }
     @Published var downloaderDefaultYouTubeFormat: String { didSet { d.set(downloaderDefaultYouTubeFormat, forKey: "downloaderDefaultYouTubeFormat") } }
     @Published var downloaderCookiesPath: String { didSet { d.set(downloaderCookiesPath, forKey: "downloaderCookiesPath") } }
@@ -140,6 +141,7 @@ final class AppSettings: ObservableObject {
         showPet = bool("showPet", false)
         petStaysHome = bool("petStaysHome", false)
         petUsesModel = bool("petUsesModel", true)
+        petHaptics = bool("petHaptics", true)
         showDownloader = bool("showDownloader", true)
         let savedYTFormat = string("downloaderDefaultYouTubeFormat")
         downloaderDefaultYouTubeFormat = savedYTFormat == "audio" ? "audio" : "video"
@@ -181,6 +183,7 @@ final class AppSettings: ObservableObject {
         showPet = false
         petStaysHome = false
         petUsesModel = true
+        petHaptics = true
         showDownloader = true
         downloaderDefaultYouTubeFormat = "video"
         downloaderCookiesPath = ""
