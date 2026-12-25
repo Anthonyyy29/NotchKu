@@ -10,11 +10,22 @@ import UniformTypeIdentifiers
 final class DownloadsWatcher {
     var onNewFile: ((URL) -> Void)?
 
-    private let folder: URL? = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    private let folder: URL?
+    private let read: @Sendable (URL) -> (names: [String], fd: Int32)
     private var source: DispatchSourceFileSystemObject?
+    /// Ada selama foldernya masih dibuka di belakang
+    private var opening: UUID?
     private var known = Set<String>()
     private var checking = Set<String>()
     private var ignored: [String: Date] = [:]
+
+    init(folder: URL? = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first,
+         read: @escaping @Sendable (URL) -> (names: [String], fd: Int32) = DownloadsWatcher.read) {
+        self.folder = folder
+        self.read = read
+    }
+
+    nonisolated static func read(_ dir: URL) -> (names: [String], fd: Int32) { (listing(dir), open(dir.path, O_EVTONLY)) }
 
     /// Abaikan file/folder tertentu untuk sementara (dipakai Media Downloader biar nggak dobel notif/Shelf)
     func ignore(_ name: String, for seconds: TimeInterval = 15, now: Date = Date()) {
@@ -37,9 +48,27 @@ final class DownloadsWatcher {
     }
 
     private func start() {
-        guard source == nil, let folder else { return }
-        known = Set(listing(folder))
-        let fd = open(folder.path, O_EVTONLY)
+        guard source == nil, opening == nil, let folder else { return }
+        let id = UUID(), read = read
+        opening = id
+        // selama izin Downloads belum dijawab, macOS menahan yang membaca → jangan sampai notch-nya ikut ketahan
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let (names, fd) = read(folder)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.opening == id else { // keburu dimatikan
+                        if fd >= 0 { close(fd) }
+                        return
+                    }
+                    self.opening = nil
+                    self.known = Set(names)
+                    self.watch(fd)
+                }
+            }
+        }
+    }
+
+    private func watch(_ fd: Int32) {
         guard fd >= 0 else {
             NSLog("NotchKu: nggak bisa mantau folder Downloads (izin?)")
             return
@@ -55,11 +84,12 @@ final class DownloadsWatcher {
     }
 
     private func stop() {
+        opening = nil
         source?.cancel()
         source = nil
     }
 
-    private func listing(_ dir: URL) -> [String] {
+    nonisolated private static func listing(_ dir: URL) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { !$0.hasPrefix(".") }
     }
 
@@ -71,7 +101,7 @@ final class DownloadsWatcher {
         guard let folder else { return }
         let now = Date()
         ignored = ignored.filter { $0.value > now }
-        let names = listing(folder)
+        let names = Self.listing(folder)
         for name in names where !known.contains(name) && !checking.contains(name) && !isPartial(name) {
             if shouldIgnore(name, now: now) {
                 known.insert(name)

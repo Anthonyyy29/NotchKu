@@ -51,6 +51,7 @@ final class NowPlayingManager: ObservableObject {
     private var timer: Timer?
     private var polling = false
     private let queue = DispatchQueue(label: "notchku.nowplaying")
+    private let poller = ScriptRunner()
 
     init() {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -166,10 +167,10 @@ final class NowPlayingManager: ObservableObject {
             return
         }
         polling = true
-        queue.async { [weak self] in
+        queue.async { [weak self, poller] in
             var snaps: [Snapshot] = []
-            if spotifyOn, let s = NowPlayingManager.fetch(.spotify) { snaps.append(s) }
-            if musicOn, let s = NowPlayingManager.fetch(.music) { snaps.append(s) }
+            if spotifyOn, let s = NowPlayingManager.fetch(.spotify, with: poller) { snaps.append(s) }
+            if musicOn, let s = NowPlayingManager.fetch(.music, with: poller) { snaps.append(s) }
             let pick = snaps.first(where: { $0.state.contains("play") }) ?? snaps.first
             Task { @MainActor in
                 guard let self else { return }
@@ -243,29 +244,36 @@ final class NowPlayingManager: ObservableObject {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 
-    nonisolated static func runScript(_ source: String) -> NSAppleEventDescriptor? {
-        guard let script = NSAppleScript(source: source) else { return nil }
-        var error: NSDictionary?
-        let result = script.executeAndReturnError(&error)
-        return error == nil ? result : nil
+    /// Nyimpen skrip yang dipakai berulang: macOS memeriksa keamanan tiap skrip baru, dan itu jauh lebih berat
+    /// daripada menjalankannya. Satu runner cuma boleh dipakai dari satu antrean.
+    final class ScriptRunner: @unchecked Sendable {
+        private var ready: [String: NSAppleScript] = [:]
+
+        func run(_ source: String) -> NSAppleEventDescriptor? {
+            guard let script = ready[source] ?? NSAppleScript(source: source) else { return nil }
+            var error: NSDictionary?
+            let result = script.executeAndReturnError(&error)
+            // gagal (misalnya pemutarnya dibuka ulang) → berikutnya mulai dari skrip baru
+            ready[source] = error == nil ? script : nil
+            return error == nil ? result : nil
+        }
     }
 
-    nonisolated static func fetch(_ src: Source) -> Snapshot? {
+    /// Buat perintah yang cuma sekali jalan
+    nonisolated static func runScript(_ source: String) -> NSAppleEventDescriptor? { ScriptRunner().run(source) }
+
+    nonisolated static func fetch(_ src: Source, with runner: ScriptRunner) -> Snapshot? {
         guard let id = src.bundleID else { return nil }
         let artPart = src == .spotify ? "(artwork url of t)" : "\"\""
         let script = """
         tell application id "\(id)"
-            try
-                set ps to (player state as string)
-                if ps is "stopped" then return "stopped"
-                set t to current track
-                return ps & "~|~" & (name of t) & "~|~" & (artist of t) & "~|~" & \(artPart) & "~|~" & ((duration of t) as string) & "~|~" & ((player position) as string) & "~|~" & ((sound volume) as string)
-            on error
-                return "error"
-            end try
+            set ps to (player state as string)
+            if ps is "stopped" then return "stopped"
+            set t to current track
+            return ps & "~|~" & (name of t) & "~|~" & (artist of t) & "~|~" & \(artPart) & "~|~" & ((duration of t) as string) & "~|~" & ((player position) as string) & "~|~" & ((sound volume) as string)
         end tell
         """
-        guard let out = runScript(script)?.stringValue else { return nil }
+        guard let out = runner.run(script)?.stringValue else { return nil }
         let parts = out.components(separatedBy: "~|~")
         guard parts.count >= 6 else { return nil }
         var dur = number(parts[4])
