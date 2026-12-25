@@ -31,7 +31,7 @@ struct ScriptRunnerTests {
                 }
             }
             threads.insert(t); last = n
-            await Task.detached { usleep(200) }.value
+            await Task.detached { _ = usleep(200) }.value
         }
         #expect(last == 60, "dipakai dari \(threads.count) utas")
     }

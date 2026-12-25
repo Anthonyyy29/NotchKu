@@ -25,7 +25,7 @@ final class DownloadsWatcher {
         self.read = read
     }
 
-    nonisolated static func read(_ dir: URL) -> (names: [String], fd: Int32) { (listing(dir), open(dir.path, O_EVTONLY)) }
+    @Sendable nonisolated static func read(_ dir: URL) -> (names: [String], fd: Int32) { (listing(dir), open(dir.path, O_EVTONLY)) }
 
     /// Abaikan file/folder tertentu untuk sementara (dipakai Media Downloader biar nggak dobel notif/Shelf)
     func ignore(_ name: String, for seconds: TimeInterval = 15, now: Date = Date()) {
