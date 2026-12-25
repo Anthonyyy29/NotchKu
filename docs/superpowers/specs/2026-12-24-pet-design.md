@@ -69,6 +69,10 @@ Enam slider −100…100 di Pengaturan, 0 = kucing biasa. `t` = nilai / 100.
 
 - **Seret:** tahan klik di badan. Notch melebar sedikit seperti pintu, tanpa membuka panel. Dilepas di notch =
   pulang dan tinggal minimal 30 menit walaupun kangen. Dilepas di tempat lain = mendarat, lanjut jalan.
+- **Getaran trackpad** (bisa dimatikan): dielus → mendengkur, irama "Bernapas" pilihan user dari tiga percobaan: 1 detik
+  28 ketukan/detik, diam sebentar, 0,75 detik sedikit lebih jarang, diam lagi. Berhenti begitu tangannya diam. Satu ketukan
+  waktu dia atau mainannya diangkat dan dilepas, juga waktu cakarnya kena mainan yang sedang dipegang. Hanya karena tangan
+  user, tidak pernah waktu dia bergerak sendiri.
 - **Kangen ≥ 70:** kalau di rumah, dia mengintip lalu keluar sendiri; duduk di samping kursor (tidak di bawahnya).
   Tidak digubris 20 detik → ngambek sebentar lalu pergi.
 - **Mainan:** diseret dari kamar ke layar. Satu mainan di luar sekaligus; mengambil yang lain mengembalikan yang tadi.
@@ -121,7 +125,7 @@ Angka "berubah sendiri" di bawah untuk kucing biasa; sifatnya mengubah angka itu
 | Bersih | −1,5/jam | mandi → 100, main −5, di luar −5 per 6 tepukan |
 | Senang | −3/jam; tambah −3 kalau kenyang < 30, −2 kalau bersih < 30 | elus +10, main di kamar +15, tiap tepukan mainan +3, menggaruk tiang atau masuk kardus +5, musik +5/jam |
 | Kangen (tinggi = buruk) | +10/jam | elus −30, main −20, tiap tepukan mainan −4 |
-| Sayang | −1/jam hanya kalau kenyang 0 | elus/makan/mandi/main +1, maks +5 per hari |
+| Sayang | −1/jam hanya kalau kenyang 0 | elus/makan/mandi/main +2, maks +20 per hari |
 
 Efek elus dihitung maksimal sekali per menit.
 
@@ -160,7 +164,7 @@ Sekitar 0,5 detik per keputusan; memori naik ±1,7 GB saat dipakai terus, lalu k
 
 ## Pengaturan
 - Pet nyala/mati (default mati, karena kucingnya bisa mati) (usul), ganti ras dan nama, template dan enam slider karakter.
-- "Jangan keluar sendiri" dan "Pakai model untuk emosi" (default nyala).
+- "Jangan keluar sendiri" (default mati), "Getaran trackpad waktu dielus dan main" dan "Pakai model untuk emosi" (default nyala).
 
 ## Approaches
 1. **Aturan saja:** paling ringan, tapi polanya cepat terbaca dan tanpa model lokal.

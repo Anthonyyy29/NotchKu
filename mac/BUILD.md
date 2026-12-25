@@ -223,7 +223,9 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
 
 ### Fitur
 - **Now Playing:** AppleScript ke `com.spotify.client` / `com.apple.Music` tiap 1 detik di
-  background queue. Script cuma dijalanin kalau app-nya lagi running (biar nggak maksa buka app).
+  background queue. Script cuma dijalanin kalau app-nya lagi running (biar nggak maksa buka app), dan
+  dipakai ulang (`ScriptRunner`): tiap script baru diperiksa keamanannya sama macOS, itu yang dulu makan
+  ±4% satu inti terus-terusan.
   Spotify: durasi dalam ms, cover dari `artwork url`. Music: cover dari `raw data of artwork 1`.
   Posisi lagu diinterpolasi antar polling. *(MediaRemote private framework sengaja nggak dipakai —
   diblok sejak macOS 15.4.)*
@@ -246,7 +248,8 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   (`NSEvent.addGlobalMonitorForEvents`) / kursor masuk lalu keluar.
 - **Pin clipboard:** `~/Library/Application Support/NotchKu/ClipboardPins/` (index.json + file gambar).
 - **Download:** `DispatchSource` pantau ~/Downloads, file sementara (.crdownload, .download, .part, …)
-  dilewatin, nunggu ukuran stabil 1 detik sebelum dianggap selesai.
+  dilewatin, nunggu ukuran stabil 1 detik sebelum dianggap selesai. Foldernya dibuka di antrean belakang:
+  selama izin Downloads belum dijawab macOS menahan yang membacanya, dan tiap habis dipasang ulang ditanya lagi.
 - **Aksi cepat:** ZIP pakai `/usr/bin/ditto`, konversi gambar pakai ImageIO (JPG ditempel di latar putih).
   Hasil disimpen di sebelah file asli (atau ~/Downloads kalau folder-nya nggak bisa ditulis).
 - **Auto-clear Shelf:** waktu masuk tiap file disimpen di UserDefaults `shelfAdded`, dicek tiap 1 menit.
@@ -281,14 +284,16 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
     template, dan semua angka yang turun dari situ), `PetMotion` (jalan, elus, main), `PetToy` (gerak mainannya), dan
     `PetMind` (emosi). `PetManager` nyambungin semuanya, `PetWindow` = panel kucing & mainan, `PetRoomView` = tab kamar
     dan pengaturannya.
+  - Getaran trackpad (`PetHaptics`, setting `petHaptics`): dengkuran = ketukan rapat berirama napas selama tangannya mengelus,
+    plus satu ketukan waktu diangkat, dilepas, atau cakarnya kena mainan di tangan user. Dia gerak sendiri = nggak pernah getar.
   - Mainan: bola, tikus, tongkat bulu, kardus. Tempatnya di kamar atau di layar (satu dalam satu waktu), nggak pernah hilang
     sendiri. Tiang garuk cuma di kamar.
   - Data: `~/Library/Application Support/NotchKu/pet.json`. Kalau rusak dipindah ke `pet.rusak-<waktu>.json`. Nggak ada
     `ownTraits` di situ = karakternya khas rasnya.
   - Waktu Mac mati/tidur dihitung maks 8 jam dan nggak pernah bikin mati. Fitur dimatiin = beku.
   - Emosi: aturan nyaring 3 tingkah, model bawaan macOS 26 (FoundationModels) milih satu; tanpa model → acak berbobot.
-  - Timer cuma jalan kalau kucing/mainan di luar: 30×/detik waktu gerak, 10× diam, 4× tidur. Terukur di M5 (persen dari satu
-    inti, panelnya di luar layar): 0% di rumah, 0,3–0,6% tidur/duduk/di kardus, 2,7% jalan terus, 2,4–3,6% main.
+  - Timer cuma jalan kalau kucing/mainan di luar: 30×/detik waktu gerak, 10× diam, 4× tidur. Terukur di app yang terpasang,
+    M5, persen dari satu inti: ±0% di rumah, ±1% duduk, 3–7% diajak main atau digendong, ±9% selama tab kamarnya kebuka.
   - Gambar mainannya dari kode (`PetToyArt`). Kucingnya `Support/Pet/*.png`, dibikin dari mockup di `docs/superpowers/specs/`
     pakai `python3 Support/Pet/make-sprites.py` (butuh Chrome). `build.sh` nyalin PNG-nya ke dalam app.
 
