@@ -162,9 +162,10 @@ struct PetState: Codable, Equatable {
     private mutating func gainLove(at now: Date) {
         let day = Calendar.current.startOfDay(for: now)
         if loveDay != day { loveDay = day; loveToday = 0 }
-        guard loveToday < 5 else { return }
-        loveToday += 1
-        needs.love += 1
+        let gain = min(2, 20 - loveToday) // sisa dari versi lama bisa ganjil
+        guard gain > 0 else { return }
+        loveToday += gain
+        needs.love += gain
     }
 
     mutating func setFrozen(_ on: Bool, at now: Date) {

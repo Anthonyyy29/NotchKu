@@ -68,8 +68,21 @@ struct PetCoreTests {
     }
     @Test func petEffectOncePerMinuteAndLoveCappedPerDay() {
         var s = cat(); let a = s.care(.pet, at: t0), b = s.care(.pet, at: t0 + 30); #expect(a && !b)
-        for i in 1...10 { s.care(.pet, at: t0 + Double(i) * 61) }
-        #expect(s.needs.love == 35)
+        #expect(s.needs.love == 32)
+        for i in 1...15 { s.care(.pet, at: t0 + Double(i) * 61) }
+        #expect(s.needs.love == 50) // mentok +20 sehari
+        s.care(.pet, at: t0 + 90_000)
+        #expect(s.needs.love == 52)
+    }
+    /// Versi lama menghitungnya satu-satu, jadi sisa jatah hari itu bisa ganjil
+    @Test func oldSaveStaysWithinTheDailyCap() throws {
+        var s = cat(); s.care(.feed, at: t0)
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
+        json["loveToday"] = 5
+        s = try JSONDecoder().decode(PetState.self, from: JSONSerialization.data(withJSONObject: json))
+        s.needs.love = 35
+        for _ in 0..<12 { s.care(.feed, at: t0) }
+        #expect(s.needs.love == 50)
     }
     @Test func sixSwatsMakeDirty() {
         var s = cat(); for _ in 0..<6 { s.care(.swat, at: t0) }
