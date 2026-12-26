@@ -288,6 +288,10 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
     plus satu ketukan waktu diangkat, dilepas, atau cakarnya kena mainan di tangan user. Dia gerak sendiri = nggak pernah getar.
   - Mainan: bola, tikus, tongkat bulu, kardus. Tempatnya di kamar atau di layar (satu dalam satu waktu), nggak pernah hilang
     sendiri. Tiang garuk cuma di kamar.
+  - Jendela kucing & mainan dibuat waktu muncul dan dibuang waktu hilang, nggak pernah disembunyikan (`orderOut`). Begitu ada
+    layar fullscreen yang ditutup, macOS mencabut jendela yang sembunyi dari semua desktop, dan dimunculkan lagi pun nggak
+    kelihatan. Keluar-masuknya jendela dari desktop kecatat di log: `/usr/bin/log show --info --predicate 'process ==
+    "WindowServer" AND category == "packages"'` (cari `joined space` / `parted space`).
   - Data: `~/Library/Application Support/NotchKu/pet.json`. Kalau rusak dipindah ke `pet.rusak-<waktu>.json`. Nggak ada
     `ownTraits` di situ = karakternya khas rasnya.
   - Waktu Mac mati/tidur dihitung maks 8 jam dan nggak pernah bikin mati. Fitur dimatiin = beku.

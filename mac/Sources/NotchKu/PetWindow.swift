@@ -27,11 +27,9 @@ final class PetWindow {
     private let pet: PetManager
     private let notchFrame: () -> CGRect
     private let music: () -> Bool
-    private lazy var catPanel = PetPanel(size: Self.catSize) { [weak self] in self?.pet.grabCat(at: NSEvent.mouseLocation) }
-    private lazy var toyPanel = PetPanel(size: Self.toySize) { [weak self] in
-        guard let self, let toy = self.pet.motion?.toy else { return }
-        self.pet.grabToy(toy.kind, at: NSEvent.mouseLocation)
-    }
+    /// Cuma ada selama kelihatan. Jangan disembunyikan (orderOut): begitu ada layar fullscreen yang ditutup, macOS
+    /// mencabut jendela yang sembunyi dari semua desktop, lalu dimunculkan lagi pun tetap nggak kelihatan.
+    private var catPanel, toyPanel: PetPanel?
 
     private var timer: Timer?
     private var currentRate = 0.0
@@ -102,7 +100,7 @@ final class PetWindow {
             minuteTimer = nil
         }
         retime()
-        if currentRate == 0 { hide() }
+        if currentRate == 0, !screenAsleep { hide() } // layar tidur: cukup berhenti menggambar
     }
 
     private func retime() {
@@ -163,64 +161,80 @@ final class PetWindow {
             let m = pet.motion
             let pose = pet.isPeeking ? .peek : m?.pose ?? .sit
             let want = Drawn(pose: pose, frame: frames.frame(pose, at: time), flip: m?.flip ?? false, look: state.look, breed: state.breed, duck: m?.stay?.duck)
+            let panel = catPanel ?? PetPanel(size: Self.catSize) { [weak self] in self?.pet.grabCat(at: NSEvent.mouseLocation) }
+            catPanel = panel
             if want != drawn {
                 drawn = want
                 catImage = want.duck.map { sprites.boxed(pose, frame: want.frame, flip: want.flip, look: want.look, duck: $0) }
                     ?? sprites.image(pose, frame: want.frame, flip: want.flip, look: want.look)
-                catPanel.show(catImage)
+                panel.show(catImage)
             }
             if pet.isPeeking {
                 let notch = notchFrame()
                 // baris 27 = bibir notch di gambar ngintip
-                catPanel.move(to: CGPoint(x: notch.midX - Self.catSize / 2, y: notch.minY - 106))
+                panel.move(to: CGPoint(x: notch.midX - Self.catSize / 2, y: notch.minY - 106))
             } else if let m {
-                catPanel.move(to: CGPoint(x: m.pos.x - Self.catSize / 2, y: m.pos.y - Self.feet))
+                panel.move(to: CGPoint(x: m.pos.x - Self.catSize / 2, y: m.pos.y - Self.feet))
             }
-            let local = CGPoint(x: mouse.x - catPanel.frame.minX, y: mouse.y - catPanel.frame.minY)
+            let local = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
             let grab = pet.isOut && m?.passesClicks != true && catImage.map { Self.isDrawn($0, at: local, panel: Self.catSize) } == true
-            catPanel.setGrabbable(grab)
-            catPanel.setLevel(m?.dragged == true ? Self.dragLevel : Self.level)
-            catPanel.appear()
+            panel.setGrabbable(grab)
+            panel.setLevel(m?.dragged == true ? Self.dragLevel : Self.level)
+            panel.appear()
         } else {
-            catPanel.vanish()
-            drawn = nil
+            closeCat()
         }
 
         // di dalam kardus → kardusnya sudah ada di gambar kucingnya
         if let toy = pet.motion?.toy, pet.motion?.stay == nil {
             let look = toy.look(at: time)
+            let panel = toyPanel ?? PetPanel(size: Self.toySize) { [weak self] in
+                guard let self, let toy = self.pet.motion?.toy else { return }
+                self.pet.grabToy(toy.kind, at: NSEvent.mouseLocation)
+            }
+            toyPanel = panel
             if look != drawnToy {
                 drawnToy = look
-                toyPanel.show(PetToyArt.image(look))
+                panel.show(PetToyArt.image(look))
             }
-            toyPanel.turn(toy.angle, scale: toy.kind == .ball ? 1.3 : 1)
-            toyPanel.move(to: CGPoint(x: toy.anchor.x - Self.toySize / 2, y: toy.anchor.y - Self.toySize / 2))
-            toyPanel.setGrabbable(toy.held || toy.grip.contains(mouse))
-            toyPanel.setLevel(toy.held ? Self.dragLevel : Self.level)
-            toyPanel.appear()
+            panel.turn(toy.angle, scale: toy.kind == .ball ? 1.3 : 1)
+            panel.move(to: CGPoint(x: toy.anchor.x - Self.toySize / 2, y: toy.anchor.y - Self.toySize / 2))
+            panel.setGrabbable(toy.held || toy.grip.contains(mouse))
+            panel.setLevel(toy.held ? Self.dragLevel : Self.level)
+            panel.appear()
             // kardus di belakang kucing, mainan lain di depannya
-            let now = Stack(behind: toy.kind == .box, held: toy.held, cat: catPanel.isVisible && pet.motion?.dragged != true)
+            let now = Stack(behind: toy.kind == .box, held: toy.held, cat: catPanel != nil && pet.motion?.dragged != true)
             if now != stack {
                 stack = now
-                if now.cat, !now.held { toyPanel.order(now.behind ? .below : .above, relativeTo: catPanel.windowNumber) }
+                if now.cat, !now.held, let cat = catPanel { panel.order(now.behind ? .below : .above, relativeTo: cat.windowNumber) }
             }
         } else {
-            toyPanel.vanish()
-            stack = nil
+            closeToy()
         }
     }
 
     private func hide() {
-        catPanel.vanish()
-        toyPanel.vanish()
+        closeCat()
+        closeToy()
+    }
+
+    private func closeCat() {
+        catPanel?.close()
+        catPanel = nil
         drawn = nil
+    }
+
+    private func closeToy() {
+        toyPanel?.close()
+        toyPanel = nil
+        drawnToy = nil
         stack = nil
     }
 }
 
 // MARK: - Panel kecil
 
-private final class PetPanel: NSPanel {
+final class PetPanel: NSPanel {
     private let art = CALayer()
 
     init(size: CGFloat, onDrag: @escaping () -> Void) {
@@ -266,7 +280,6 @@ private final class PetPanel: NSPanel {
     func setGrabbable(_ on: Bool) { if ignoresMouseEvents == on { ignoresMouseEvents = !on } }
     func setLevel(_ l: NSWindow.Level) { if level != l { level = l } }
     func appear() { if !isVisible { orderFrontRegardless() } }
-    func vanish() { if isVisible { orderOut(nil) } }
 }
 
 /// Seret mulai setelah 4 pt; klik biasa nggak ngapa-ngapain

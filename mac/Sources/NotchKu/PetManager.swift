@@ -27,6 +27,7 @@ final class PetManager: ObservableObject {
     private let file: URL
     private let clock: () -> Date
     private let givenMind: PetMind?
+    private let art: URL
     private lazy var mind: PetMind = givenMind ?? {
         let pressure = MemoryPressure()
         return PetMind(chooser: PetMind.systemChooser(), blocked: { [weak self] in
@@ -57,18 +58,20 @@ final class PetManager: ObservableObject {
             .appendingPathComponent("NotchKu/pet.json")
     }
 
-    init(file: URL = PetManager.defaultFile, clock: @escaping () -> Date = Date.init, mind: PetMind? = nil, haptics: PetHaptics? = nil) {
+    init(file: URL = PetManager.defaultFile, clock: @escaping () -> Date = Date.init, mind: PetMind? = nil, haptics: PetHaptics? = nil,
+         art: URL = PetSprites.bundledFolder) {
         self.haptics = haptics ?? PetHaptics()
         self.file = file
         self.clock = clock
         givenMind = mind
+        self.art = art
     }
 
     var sprites: PetSprites? {
         guard let breed = state?.breed else { return nil }
         if cachedBreed != breed {
             cachedBreed = breed
-            cachedSprites = PetSprites(breed: breed)
+            cachedSprites = PetSprites(breed: breed, folder: art)
         }
         return cachedSprites
     }
