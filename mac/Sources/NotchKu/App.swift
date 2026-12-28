@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      accessibilityDescription: "NotchKu")
         let menu = NSMenu()
 
-        let title = NSMenuItem(title: "NotchKu 1.0", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: AppSettings.appTitle, action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())

@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppSettings: ObservableObject {
+    /// "NotchKu 1.3.0", nomornya dari Info.plist
+    nonisolated static let appTitle = "NotchKu \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")"
+
     enum NotchSize: String, CaseIterable, Identifiable {
         case small, medium, large
         var id: String { rawValue }
@@ -425,7 +428,7 @@ struct SettingsView: View {
                     Button("Keluar NotchKu") { NSApp.terminate(nil) }
                 }
             } footer: {
-                Text("NotchKu 1.0").font(.caption).foregroundStyle(.secondary)
+                Text(AppSettings.appTitle).font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

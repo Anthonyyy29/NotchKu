@@ -243,6 +243,7 @@ cargo check --target x86_64-pc-windows-msvc
 2. **v1.0.1** — Hemat RAM: argumen WebView2 + mode memori Low waktu pulau nutup.
 3. **v1.1.0** — Mirror lengkap (foto/video/GIF, timer, ring light, filter, zoom), seek, volume, klik cover buka app. Lirik berjalan (LRCLIB). Hemat GPU: stop render waktu pulau nggak keliatan, equalizer pakai transform, jam cuma update waktu kebuka.
 4. **v1.2.0** — Riwayat clipboard (teks & gambar, pin), screenshot & download otomatis masuk Shelf, drag file keluar, aksi cepat (klik kanan: ZIP, ubah gambar, copy path, Share), hapus otomatis Shelf, Share Windows (pengganti AirDrop), kalender iCal + reminder di Home & tab Reminder, volume per-app, buka pulau & pindah tab pakai hover atau klik.
+5. **v1.3.0** — Isinya sama dengan v1.2.0, nomornya cuma ikut rilis versi Mac.
 
 ## 9. Ide Lanjutan
 

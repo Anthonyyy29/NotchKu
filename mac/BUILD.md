@@ -165,7 +165,7 @@ NotchKu/
     ├── NotchWindow.swift      # NotchPanel (NSPanel), NotchShape, NotchController (posisi + hover)
     ├── NotchViewModel.swift   # state utama: buka/tutup, tab, activity, animasi bertahap
     ├── Managers.swift         # NowPlaying, Battery, Calendar, Shelf, Camera
-├── BrowserMusic.swift     # Lagu dari browser (YouTube Music), dibaca lewat osascript
+    ├── BrowserMusic.swift     # Lagu dari browser (YouTube Music), dibaca lewat osascript
     ├── Settings.swift         # AppSettings (UserDefaults) + jendela Pengaturan
     ├── Features.swift         # ScreenshotWatcher, AirDrop, FileThumbnail
     ├── Clipboard.swift        # ClipboardManager (pin), HotKey (Carbon), tab Clipboard
@@ -351,6 +351,9 @@ Buka saat login pakai `SMAppService.mainApp`.
 9. **v1.1.0** — Riwayat Clipboard (jumlah bisa diatur, pin, cari, shortcut ⇧⌘V), Screenshot & Download
    otomatis masuk Shelf, AirDrop, aksi cepat file (path/ZIP/JPG/PNG), auto-clear Shelf, thumbnail asli,
    seek bar & volume musik, Reminder (Agenda di Home + tab sendiri), layout Home ngikutin ukuran notch.
+10. **v1.3.0** — Pet kucing pixel (8 ras, karakter, mainan, kamar di notch), tab Download (YouTube, Instagram, Spotify),
+    lagu dari YouTube Music di browser, detail reminder (waktu, prioritas, ulangi), dan Vault foto (Touch ID).
+    Pet dan Vault mati dari awal. Nomornya loncat dari 1.1.0 biar sama dengan versi Windows.
 
 ---
 
