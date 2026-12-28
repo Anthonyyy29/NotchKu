@@ -357,6 +357,7 @@ struct NowPlayingCard: View {
         switch np.source {
         case .spotify: return "Spotify"
         case .music: return "Music"
+        case .browser: return np.browserName
         case .none: return ""
         }
     }
@@ -395,7 +396,7 @@ struct NowPlayingCard: View {
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .underline(hoverSong && np.source != .none, color: .white.opacity(0.6))
-                    Text(np.artist.isEmpty ? "Putar sesuatu di Spotify / Music" : np.artist)
+                    Text(np.artist.isEmpty ? "Putar Spotify / Music / YT Music" : np.artist)
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
@@ -417,8 +418,10 @@ struct NowPlayingCard: View {
                     ControlButton(icon: "forward.fill", size: 14) { np.nextTrack() }
                     LyricsToggleButton()
                     Spacer(minLength: 4)
-                    VolumeSlider(value: np.volume) { np.setVolume($0) }
-                        .frame(minWidth: 52, maxWidth: 92)
+                    if np.source != .browser { // browser nggak punya volume yang bisa diatur dari luar
+                        VolumeSlider(value: np.volume) { np.setVolume($0) }
+                            .frame(minWidth: 52, maxWidth: 92)
+                    }
                 }
                 .disabled(np.source == .none)
                 .opacity(np.source == .none ? 0.35 : 1)

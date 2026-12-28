@@ -19,7 +19,7 @@ Cara install ada di halaman download-nya.
 
 | | Mac | Windows |
 |---|:---:|:---:|
-| 🎵 Lagu yang lagi diputar + kontrol | ✅ Spotify & Apple Music | ✅ Spotify, YouTube, VLC, dll. |
+| 🎵 Lagu yang lagi diputar + kontrol | ✅ Spotify, Apple Music, YouTube Music di browser | ✅ Spotify, YouTube, VLC, dll. |
 | 🕐 Jam & tanggal | ✅ | ✅ |
 | 📅 Acara kalender hari ini | ✅ | — |
 | 🗂️ File Shelf (drag file ke notch) | ✅ | ✅ |

@@ -197,8 +197,7 @@ final class LyricsManager: ObservableObject {
 
     nonisolated private static func fetch(title: String, artist: String, duration: Double) async -> [Line] {
         let cleaned = cleanTitle(title)
-        let mainArtist = artist.components(separatedBy: CharacterSet(charactersIn: ",&"))
-            .first?.trimmingCharacters(in: .whitespaces) ?? artist
+        let mainArtist = mainArtist(artist)
 
         // 1) cari pakai judul + artis, 2) kalau kosong, cari bebas
         let attempts: [[URLQueryItem]] = [
@@ -229,6 +228,12 @@ final class LyricsManager: ObservableObject {
             }
         }
         return []
+    }
+
+    /// "LAUV dan LANY" → "LAUV" (YT Music berbahasa Indonesia nulisnya pakai "dan")
+    nonisolated static func mainArtist(_ artist: String) -> String {
+        artist.replacingOccurrences(of: " dan ", with: ",").components(separatedBy: CharacterSet(charactersIn: ",&"))
+            .first?.trimmingCharacters(in: .whitespaces) ?? artist
     }
 
     /// "For Whom The Bell Tolls - Remastered" → "For Whom The Bell Tolls"

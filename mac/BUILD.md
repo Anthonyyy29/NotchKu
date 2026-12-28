@@ -12,7 +12,7 @@ Hover kursor ke notch → notch melebar jadi panel kecil.
 
 | Fitur | Keterangan |
 |---|---|
-| 🏠 Home | Now Playing (Spotify / Apple Music) + kontrol, jam, tanggal, acara kalender hari ini |
+| 🏠 Home | Now Playing (Spotify / Apple Music / YouTube Music di browser) + kontrol, jam, tanggal, acara kalender hari ini |
 | 🗂️ Shelf | Drag file ke notch buat disimpen sementara, drag keluar lagi kapan aja |
 | 🪞 Mirror | Ngaca pakai kamera depan + **foto, video (bisa pakai suara), GIF boomerang 3 detik**, timer 3/5/10 detik, ring light, filter (Hitam Putih/Hangat/Dingin/Vintage), zoom 1–3x. Hasil ke ~/Pictures/NotchKu + otomatis masuk Shelf |
 | 🔋 Charging | Colok charger → notch nampilin ⚡ + persen baterai ~3,5 detik |
@@ -165,6 +165,7 @@ NotchKu/
     ├── NotchWindow.swift      # NotchPanel (NSPanel), NotchShape, NotchController (posisi + hover)
     ├── NotchViewModel.swift   # state utama: buka/tutup, tab, activity, animasi bertahap
     ├── Managers.swift         # NowPlaying, Battery, Calendar, Shelf, Camera
+├── BrowserMusic.swift     # Lagu dari browser (YouTube Music), dibaca lewat osascript
     ├── Settings.swift         # AppSettings (UserDefaults) + jendela Pengaturan
     ├── Features.swift         # ScreenshotWatcher, AirDrop, FileThumbnail
     ├── Clipboard.swift        # ClipboardManager (pin), HotKey (Carbon), tab Clipboard
@@ -227,8 +228,18 @@ State yang dipisah: `isExpanded` (bentuk hitam), `showContent` (isi kelihatan),
   dipakai ulang (`ScriptRunner`): tiap script baru diperiksa keamanannya sama macOS, itu yang dulu makan
   ±4% satu inti terus-terusan.
   Spotify: durasi dalam ms, cover dari `artwork url`. Music: cover dari `raw data of artwork 1`.
-  Posisi lagu diinterpolasi antar polling. *(MediaRemote private framework sengaja nggak dipakai —
-  diblok sejak macOS 15.4.)*
+  Posisi lagu diinterpolasi antar polling.
+- **YouTube Music di browser** (`BrowserMusic.swift`): dibaca dari "Sedang Diputar" punya macOS (MediaRemote, API privat).
+  Sejak macOS 15.4 itu diblok buat app biasa, tapi masih boleh buat program bawaan Apple, jadi yang membaca satu proses
+  `osascript` yang tidur sampai ditanya (tiap 1 detik, ±1 ms). Dites di macOS 26.7; kalau suatu saat diblok juga,
+  pembacanya nggak menjawab dan lagu dari browser cuma nggak muncul (dicoba lagi tiap 60 detik).
+  - Browser melaporkan semua video. Yang dianggap lagu: ada nama albumnya, atau covernya persegi. **Klip di YT Music nggak
+    ikut**: laporannya sama persis dengan video YouTube biasa (16:9, tanpa album). Bedanya cuma alamat tab, dan itu butuh izin
+    mengontrol browser.
+  - Browser baru melapor "berhenti" ±0,1 detik dan posisi barunya ±0,5 detik setelah disuruh, makanya ada `trustScreenUntil`.
+  - Volume nggak ada (disembunyikan), dan klik cover cuma membuka browsernya, bukan tab-nya.
+  - Di tes, pakai `NowPlayingManager(preference: .browser, …)`: mode otomatis bertanya ke Spotify, dan AppleScript yang ditolak
+    macOS bikin antrean utama alat tesnya berhenti (di app sungguhan nggak).
 - **Battery:** IOKit `IOPSCopyPowerSourcesInfo` + `IOPSNotificationCreateRunLoopSource`.
   Event colok charger → `flashCharging()`.
 - **Calendar:** EventKit `requestFullAccessToEvents` (macOS 14 API), acara dari sekarang
@@ -317,7 +328,7 @@ Buka saat login pakai `SMAppService.mainApp`.
 | `lipo: same architectures` | Udah dibenerin (scratch path per arsitektur). Kalau muncul lagi: `rm -rf .build .build-arm64 .build-x86_64` lalu build ulang |
 | Build aneh / cache rusak | `rm -rf .build .build-arm64 .build-x86_64 build` |
 | App nggak muncul | Cek ikon NotchKu di menu bar; atau `pkill NotchKu && open /Applications/NotchKu.app` |
-| Musik nggak kebaca | Izinin Automation (bagian 5), pastiin Spotify/Music lagi jalan |
+| Musik nggak kebaca | Izinin Automation (bagian 5), pastiin Spotify/Music lagi jalan. YouTube Music di browser nggak butuh izin, tapi klip video & jendela penyamaran memang nggak ditampilkan |
 | Kamera hitam | Izinin Kamera, tutup app lain yang lagi pakai kamera |
 | Video nggak ada suara | Izinin Mikrofon (System Settings → Privacy & Security → Microphone), cek ikon 🎤 di Mirror nyala |
 | "App is damaged" di Mac lain | `xattr -dr com.apple.quarantine /Applications/NotchKu.app` |

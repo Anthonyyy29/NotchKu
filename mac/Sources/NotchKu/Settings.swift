@@ -62,13 +62,14 @@ final class AppSettings: ObservableObject {
     }
 
     enum MusicSource: String, CaseIterable, Identifiable {
-        case auto, spotify, music
+        case auto, spotify, music, browser
         var id: String { rawValue }
         var label: String {
             switch self {
             case .auto: return "Otomatis"
             case .spotify: return "Spotify aja"
             case .music: return "Apple Music aja"
+            case .browser: return "YouTube Music aja"
             }
         }
     }

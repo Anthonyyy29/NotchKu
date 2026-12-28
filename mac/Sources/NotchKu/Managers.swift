@@ -3,18 +3,18 @@ import AVFoundation
 import EventKit
 import IOKit.ps
 
-// MARK: - Now Playing (Spotify & Apple Music lewat AppleScript)
+// MARK: - Now Playing (Spotify & Apple Music lewat AppleScript, YouTube Music lewat BrowserMusic)
 
 @MainActor
 final class NowPlayingManager: ObservableObject {
     enum Source: Equatable {
-        case none, spotify, music
+        case none, spotify, music, browser
 
         var bundleID: String? {
             switch self {
             case .spotify: return "com.spotify.client"
             case .music: return "com.apple.Music"
-            case .none: return nil
+            case .none, .browser: return nil
             }
         }
     }
@@ -24,10 +24,13 @@ final class NowPlayingManager: ObservableObject {
         var state: String
         var title: String
         var artist: String
-        var artURL: String
+        /// Spotify: alamat gambarnya. Browser: penandanya, berubah = gambarnya ganti
+        var art: String
         var duration: Double
         var position: Double
         var volume: Double
+        /// Browser yang memutar
+        var app = "", appName = ""
     }
 
     @Published private(set) var source: Source = .none
@@ -42,18 +45,31 @@ final class NowPlayingManager: ObservableObject {
     private var volumeEditedAt = Date.distantPast
     private var volumeTask: Task<Void, Never>?
 
+    /// Browser yang lagi memutar, buat dibuka waktu covernya diklik
+    @Published private(set) var browserName = ""
+    private var browserID = ""
+
     var preference: AppSettings.MusicSource = .auto {
-        didSet { if oldValue != preference { poll() } }
+        didSet {
+            guard oldValue != preference else { return }
+            if !allows(.browser) { stopBrowserReader() }
+            poll()
+        }
     }
     private var enabled = true
     private var positionDate = Date()
+    /// Browser baru melapor yang benar ±0,5 detik setelah disuruh. Sampai saat ini, percaya yang di layar
+    private var trustScreenUntil = Date.distantPast
     private var artworkKey = ""
     private var timer: Timer?
     private var polling = false
     private let queue = DispatchQueue(label: "notchku.nowplaying")
     private let poller = ScriptRunner()
+    private let browser: BrowserMusic
 
-    init() {
+    init(preference: AppSettings.MusicSource = .auto, browser: BrowserMusic = BrowserMusic()) {
+        self.preference = preference
+        self.browser = browser
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -72,11 +88,12 @@ final class NowPlayingManager: ObservableObject {
         position = currentPosition(at: Date())
         positionDate = Date()
         isPlaying.toggle()
-        command("playpause")
+        trustScreenUntil = Date() + 0.7
+        command("playpause", browser: "press 2")
     }
 
-    func nextTrack() { command("next track") }
-    func previousTrack() { command("previous track") }
+    func nextTrack() { command("next track", browser: "press 4") }
+    func previousTrack() { command("previous track", browser: "press 5") }
 
     /// Buka app musiknya & langsung ke lagu yang lagi jalan
     func openPlayer() {
@@ -106,6 +123,10 @@ final class NowPlayingManager: ObservableObject {
                 end tell
                 """)
             }
+        case .browser:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browserID) {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            }
         case .none:
             break
         }
@@ -121,7 +142,8 @@ final class NowPlayingManager: ObservableObject {
         let target = min(max(seconds, 0), duration)
         position = target
         positionDate = Date()
-        command("set player position to \(Int(target.rounded()))")
+        trustScreenUntil = Date() + 0.7
+        command("set player position to \(Int(target.rounded()))", browser: "seek \(target)")
     }
 
     /// Ubah volume app musik (dikirim max ~8x per detik biar nggak banjir AppleScript)
@@ -137,11 +159,15 @@ final class NowPlayingManager: ObservableObject {
         }
     }
 
-    private func command(_ cmd: String, repoll: Bool = true) {
-        guard let id = source.bundleID else { return }
-        let script = "tell application id \"\(id)\" to \(cmd)"
-        queue.async { [weak self] in
-            _ = NowPlayingManager.runScript(script)
+    private func command(_ cmd: String, browser question: String? = nil, repoll: Bool = true) {
+        guard source != .none else { return }
+        let id = source.bundleID
+        queue.async { [weak self, browser] in
+            if let id {
+                _ = NowPlayingManager.runScript("tell application id \"\(id)\" to \(cmd)")
+            } else if let question {
+                browser.ask(question)
+            }
             guard repoll else { return }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 300_000_000)
@@ -154,30 +180,42 @@ final class NowPlayingManager: ObservableObject {
 
     func setEnabled(_ on: Bool) {
         enabled = on
-        if on { poll() } else { apply(nil) }
+        if on { poll() } else { apply(nil); stopBrowserReader() }
     }
+
+    private func allows(_ s: AppSettings.MusicSource) -> Bool { preference == .auto || preference == s }
+    private func stopBrowserReader() { queue.async { [browser] in browser.stop() } }
 
     func poll() {
         guard enabled else { return }
         guard !polling else { return }
-        let spotifyOn = preference != .music && NowPlayingManager.isRunning("com.spotify.client")
-        let musicOn = preference != .spotify && NowPlayingManager.isRunning("com.apple.Music")
-        guard spotifyOn || musicOn else {
+        let spotifyOn = allows(.spotify) && NowPlayingManager.isRunning("com.spotify.client")
+        let musicOn = allows(.music) && NowPlayingManager.isRunning("com.apple.Music")
+        let browserOn = allows(.browser), current = source
+        guard spotifyOn || musicOn || browserOn else {
             apply(nil)
             return
         }
         polling = true
-        queue.async { [weak self, poller] in
+        let asked = Date()
+        queue.async { [weak self, poller, browser] in
             var snaps: [Snapshot] = []
             if spotifyOn, let s = NowPlayingManager.fetch(.spotify, with: poller) { snaps.append(s) }
             if musicOn, let s = NowPlayingManager.fetch(.music, with: poller) { snaps.append(s) }
-            let pick = snaps.first(where: { $0.state.contains("play") }) ?? snaps.first
+            if browserOn, let s = browser.song() { snaps.append(s) }
+            let pick = NowPlayingManager.pick(snaps, current: current)
             Task { @MainActor in
                 guard let self else { return }
                 self.polling = false
+                guard asked >= self.trustScreenUntil else { return }
                 self.apply(self.enabled ? pick : nil)
             }
         }
+    }
+
+    /// Yang lagi bunyi menang. Semuanya diam → tetap di lagu yang tadi, biar bisa dilanjut dari notch
+    nonisolated static func pick(_ snaps: [Snapshot], current: Source) -> Snapshot? {
+        snaps.first { $0.state.contains("play") } ?? snaps.first { $0.source == current } ?? snaps.first
     }
 
     private func apply(_ s: Snapshot?) {
@@ -194,6 +232,8 @@ final class NowPlayingManager: ObservableObject {
         if source != s.source { source = s.source }
         if title != s.title { title = s.title }
         if artist != s.artist { artist = s.artist }
+        if browserName != s.appName { browserName = s.appName }
+        browserID = s.app
         let playing = s.state.contains("play")
         if isPlaying != playing { isPlaying = playing }
         if abs(duration - s.duration) > 0.5 { duration = s.duration }
@@ -204,7 +244,7 @@ final class NowPlayingManager: ObservableObject {
             positionDate = Date()
         }
 
-        let key = "\(s.source)|\(s.title)|\(s.artist)"
+        let key = "\(s.source)|\(s.title)|\(s.artist)|\(s.art)"
         if key != artworkKey {
             artworkKey = key
             artwork = nil
@@ -213,7 +253,7 @@ final class NowPlayingManager: ObservableObject {
     }
 
     private func loadArtwork(for s: Snapshot, key: String) {
-        if s.source == .spotify, !s.artURL.isEmpty, let url = URL(string: s.artURL) {
+        if s.source == .spotify, !s.art.isEmpty, let url = URL(string: s.art) {
             URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
                 guard let data, let img = NSImage(data: data) else { return }
                 Task { @MainActor in
@@ -231,6 +271,13 @@ final class NowPlayingManager: ObservableObject {
                 """
                 guard let data = NowPlayingManager.runScript(script)?.data,
                       let img = NSImage(data: data) else { return }
+                Task { @MainActor in
+                    if self?.artworkKey == key { self?.artwork = img }
+                }
+            }
+        } else if s.source == .browser {
+            queue.async { [weak self, browser] in
+                guard let data = browser.cover(), let img = NSImage(data: data) else { return }
                 Task { @MainActor in
                     if self?.artworkKey == key { self?.artwork = img }
                 }
@@ -280,7 +327,7 @@ final class NowPlayingManager: ObservableObject {
         if src == .spotify { dur /= 1000 } // Spotify ngasih milidetik
         let vol = parts.count >= 7 ? number(parts[6]) : 50
         return Snapshot(source: src, state: parts[0], title: parts[1], artist: parts[2],
-                        artURL: parts[3], duration: dur, position: number(parts[5]), volume: vol)
+                        art: parts[3], duration: dur, position: number(parts[5]), volume: vol)
     }
 
     nonisolated private static func number(_ s: String) -> Double {
